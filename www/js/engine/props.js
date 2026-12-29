@@ -50,6 +50,16 @@ export function drawProps(ctx, w, h, scene, sceneTime, sceneProgress, bgIsDark) 
 
     const bob = Math.sin(sceneTime * 2.6 + idx * 1.4) * (unit * 0.06);
 
+    // Subtle soft ambient drop shadow underneath prop for depth
+    ctx.save();
+    ctx.translate(pos.x, pos.y + unit * 0.82);
+    ctx.scale(scale * (1 - bob * 0.012), scale);
+    ctx.fillStyle = bgIsDark ? 'rgba(0, 0, 0, 0.34)' : 'rgba(15, 23, 42, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, unit * 0.56, unit * 0.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     ctx.save();
     ctx.translate(pos.x, pos.y + bob);
     ctx.scale(scale, scale);

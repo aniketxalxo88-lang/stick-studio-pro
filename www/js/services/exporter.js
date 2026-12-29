@@ -1,4 +1,6 @@
-// Video Export Service using HTML5 Canvas captureStream + MediaRecorder + Web Audio mixing
+// High-Bitrate Video Export Service (720p Standard / 1080p Full HD at 30 FPS)
+// Prefers clean H.264 MP4 or VP9 WebM codec, renders exact native resolution (1920x1080 / 1080x1920),
+// and mixes Web Audio BGM + optional ElevenLabs/OpenAI TTS narration buffers.
 
 import { renderSceneFrame } from '../engine/renderer.js';
 import { audioEngine } from '../engine/audioEngine.js';
@@ -8,12 +10,14 @@ import { getSettings } from './storage.js';
 
 function pickMimeType() {
   const candidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a.40.2',
+    'video/mp4',
     'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8,opus',
     'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8,opus',
     'video/webm;codecs=vp8',
     'video/webm',
-    'video/mp4',
   ];
   if (typeof MediaRecorder === 'undefined') return '';
   for (const type of candidates) {
@@ -25,9 +29,9 @@ function pickMimeType() {
 export function getExportResolution(aspect, quality = '720p') {
   const is1080 = quality === '1080p';
   if (aspect === '9:16') {
-    return is1080 ? { width: 1080, height: 1920 } : { width: 720, height: 1280 };
+    return is1080 ? { width: 1080, height: 1920, bitrate: 8_000_000 } : { width: 720, height: 1280, bitrate: 4_500_000 };
   }
-  return is1080 ? { width: 1920, height: 1080 } : { width: 1280, height: 720 };
+  return is1080 ? { width: 1920, height: 1080, bitrate: 8_000_000 } : { width: 1280, height: 720, bitrate: 4_500_000 };
 }
 
 export async function exportProjectVideo(project, options = {}) {
@@ -48,7 +52,7 @@ export async function exportProjectVideo(project, options = {}) {
   }
 
   const mimeType = pickMimeType();
-  const { width, height } = getExportResolution(project.aspect, quality);
+  const { width, height, bitrate } = getExportResolution(project.aspect, quality);
   const settings = getSettings();
   const hasCloudTts =
     (settings.ttsProvider === 'elevenlabs' && Boolean(settings.elevenLabsApiKey)) ||
@@ -57,7 +61,11 @@ export async function exportProjectVideo(project, options = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  ctx.imageSmoothingEnabled = true;
+  if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
 
   // Optional cloud TTS pre-fetch so exported video includes synced AI voiceover
   const audioCtx = audioEngine.ensureContext();
@@ -78,7 +86,6 @@ export async function exportProjectVideo(project, options = {}) {
         if (blob) {
           const decoded = await audioCtx.decodeAudioData(await blob.arrayBuffer());
           voiceBuffers[i] = decoded;
-          // Sync scene duration cleanly if voice clip is longer
           scenes[i].duration = Math.max(Number(scenes[i].duration) || 2.5, Math.round((decoded.duration + 0.25) * 10) / 10);
         }
       } catch (err) {
@@ -120,7 +127,6 @@ export async function exportProjectVideo(project, options = {}) {
   };
 
   const stream = new MediaStream(combinedTracks);
-  const bitrate = quality === '1080p' ? 5_500_000 : 2_800_000;
   const recorderOpts = mimeType ? { mimeType, videoBitsPerSecond: bitrate } : { videoBitsPerSecond: bitrate };
   const recorder = new MediaRecorder(stream, recorderOpts);
 
@@ -175,7 +181,6 @@ export async function exportProjectVideo(project, options = {}) {
 
       const elapsedSec = (performance.now() - startedAt) / 1000;
       if (elapsedSec >= totalSec) {
-        // Render final crisp frame
         const last = timeline[timeline.length - 1];
         renderSceneFrame(ctx, width, height, project, last.scene, {
           sceneTime: last.dur,
@@ -183,6 +188,7 @@ export async function exportProjectVideo(project, options = {}) {
           sceneIndex: last.idx,
           speaking: false,
           showWatermark,
+          isExport: true,
         });
         onProgress?.({
           percent: 100,
@@ -200,7 +206,6 @@ export async function exportProjectVideo(project, options = {}) {
       const entry = timeline.find((t) => elapsedSec >= t.start && elapsedSec < t.end) || timeline[timeline.length - 1];
       const sceneTime = elapsedSec - entry.start;
 
-      // Trigger pre-fetched cloud TTS clip right as this scene begins
       if (!entry.voicePlayed && voiceBuffers[entry.idx] && audioCtx && audioEngine.streamDest) {
         entry.voicePlayed = true;
         const src = audioCtx.createBufferSource();
@@ -220,6 +225,7 @@ export async function exportProjectVideo(project, options = {}) {
         sceneIndex: entry.idx,
         speaking: true,
         showWatermark,
+        isExport: true,
       });
 
       const percent = Math.min(99, Math.round((elapsedSec / totalSec) * 100));
@@ -247,9 +253,9 @@ export async function exportProjectVideo(project, options = {}) {
 
   const ext = (mimeType || '').includes('mp4') ? 'mp4' : 'webm';
   const safeTitle = (project.title || 'stickstudio-video').replace(/[^a-z0-9-_]+/gi, '_').toLowerCase();
-  const filename = `${safeTitle}_${project.aspect.replace(':', 'x')}_${quality}.${ext}`;
+  const filename = `${safeTitle}_${project.aspect.replace(':', 'x')}_${quality}_${fps}fps.${ext}`;
 
-  return { blob, filename, mimeType: blob.type, size: blob.size };
+  return { blob, filename, mimeType: blob.type, size: blob.size, codec: mimeType || 'default', bitrate };
 }
 
 export function triggerDownload(blob, filename) {

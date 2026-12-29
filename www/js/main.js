@@ -89,13 +89,31 @@ function scheduleAutoSave() {
   }, 450);
 }
 
+const stageSize = { logicalW: 1280, logicalH: 720, scale: 1 };
+
 function syncCanvasDimensions() {
   const isPortrait = state.project.aspect === '9:16';
   const frame = $('#canvas-frame');
   frame.classList.toggle('portrait', isPortrait);
-  // High-DPI crisp stage preview buffer
-  stageCanvas.width = isPortrait ? 720 : 1280;
-  stageCanvas.height = isPortrait ? 1280 : 720;
+
+  const logicalW = isPortrait ? 720 : 1280;
+  const logicalH = isPortrait ? 1280 : 720;
+  const dpr = Math.max(1, Math.min(2.5, window.devicePixelRatio || 1));
+  // Clamp buffer scale so preview hits razor-sharp 1080p+ on high-DPI phones while staying smooth at 60 FPS
+  const bufferScale = isPortrait ? Math.min(2.0, dpr) : Math.min(1.5, dpr);
+
+  stageSize.logicalW = logicalW;
+  stageSize.logicalH = logicalH;
+  stageSize.scale = bufferScale;
+
+  stageCanvas.width = Math.round(logicalW * bufferScale);
+  stageCanvas.height = Math.round(logicalH * bufferScale);
+  stageCtx.setTransform(bufferScale, 0, 0, bufferScale, 0, 0);
+  stageCtx.imageSmoothingEnabled = true;
+  if ('imageSmoothingQuality' in stageCtx) stageCtx.imageSmoothingQuality = 'high';
+  stageCtx.lineJoin = 'round';
+  stageCtx.lineCap = 'round';
+
   $('#aspect-16-9').classList.toggle('active', !isPortrait);
   $('#aspect-9-16').classList.toggle('active', isPortrait);
   updateExportModalLabels();
@@ -717,7 +735,8 @@ function startRenderLoop() {
     }
 
     const watermarkVisible = !(window.AdHooks && window.AdHooks.isWatermarkRemoved());
-    renderSceneFrame(stageCtx, stageCanvas.width, stageCanvas.height, state.project, sc, {
+    stageCtx.setTransform(stageSize.scale, 0, 0, stageSize.scale, 0, 0);
+    renderSceneFrame(stageCtx, stageSize.logicalW, stageSize.logicalH, state.project, sc, {
       sceneTime: state.isPlaying ? state.playElapsed : state.globalClock % Math.max(2, Number(sc?.duration) || 4),
       globalTime: state.globalClock,
       sceneIndex: state.activeSceneIndex,
@@ -841,8 +860,8 @@ function updateExportModalLabels() {
   const u1080 = window.AdHooks?.is1080pUnlocked();
   const wmOff = window.AdHooks?.isWatermarkRemoved();
 
-  $('#q-720p-res').textContent = `${res720.width}×${res720.height} · Free`;
-  $('#q-1080p-res').textContent = `${res1080.width}×${res1080.height} · ${u1080 ? 'Unlocked ✓' : 'Watch Ad'}`;
+  $('#q-720p-res').textContent = `${res720.width}×${res720.height} · 4.5 Mbps · 30 FPS · Free`;
+  $('#q-1080p-res').textContent = `${res1080.width}×${res1080.height} · 8 Mbps · 30 FPS · ${u1080 ? 'Unlocked ✓' : 'Watch Ad'}`;
   $('#ad-1080p-status').textContent = u1080 ? 'Unlocked for this session!' : 'Locked — watch a short ad to unlock';
   $('#btn-ad-1080p').textContent = u1080 ? 'Unlocked' : 'Watch Ad';
   $('#btn-ad-1080p').disabled = Boolean(u1080);
@@ -1267,6 +1286,11 @@ async function init() {
   }
 
   syncCanvasDimensions();
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(syncCanvasDimensions, 150);
+  });
   renderAllPanels();
   bindEvents();
   startRenderLoop();

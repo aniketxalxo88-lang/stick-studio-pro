@@ -162,12 +162,39 @@ function getPoseAngles(pose, t, speaking) {
   }
 }
 
+// Smooth per-rig pose transition cache (ease-in-out angle interpolation when switching poses)
+const poseStateCache = new Map();
+const POSE_KEYS = [
+  'torsoLean', 'headTilt', 'hipDrop',
+  'lUpperArm', 'lForeArm', 'rUpperArm', 'rForeArm',
+  'lLeg', 'lKnee', 'rLeg', 'rKnee',
+  'pupilX', 'pupilY',
+];
+
+function lerpPoseAngles(rigKey, target) {
+  if (!rigKey) return target;
+  let cur = poseStateCache.get(rigKey);
+  if (!cur) {
+    cur = { ...target };
+    poseStateCache.set(rigKey, cur);
+    return target;
+  }
+  const factor = 0.22; // smooth damped ease-out transition across pose switches
+  for (const k of POSE_KEYS) {
+    cur[k] += (target[k] - cur[k]) * factor;
+  }
+  cur.defaultExpr = target.defaultExpr;
+  return cur;
+}
+
 export function drawStickman(ctx, options) {
   const {
+    rigKey = null,
     charId = 'classic-man',
     x = 0,
     y = 0,
     height = 220,
+    enterScale = 1,
     pose = 'explaining',
     expression = 'auto',
     time = 0,
@@ -204,26 +231,46 @@ export function drawStickman(ctx, options) {
   const skinTone = ch.skinTone || '#FFD5B4';
   const hairColor = ch.hairColor || '#3E2723';
   const strokeW = Math.max(2.2, u * 3.4 * strokeMultiplier);
-  const p = getPoseAngles(pose, time + seed * 0.17, speaking);
+
+  const rawPose = getPoseAngles(pose, time + seed * 0.17, speaking);
+  const p = lerpPoseAngles(rigKey, rawPose);
 
   const activeExpr = expression && expression !== 'auto' ? expression : p.defaultExpr;
   const breath = Math.sin(time * 2.2 + seed) * u * 1.1;
   const ghostFloat = ch.style === 'ghost' ? Math.sin(time * 3.0 + seed) * u * 4.5 : 0;
 
+  // Gentle volume-preserving squash-and-stretch on excited/shocked/happy/angry reactions + entrance
+  let reactSy = 1.0;
+  if (pose === 'shocked' || activeExpr === 'shocked') {
+    reactSy = 1.0 + Math.sin(time * 9.5 + seed) * 0.032;
+  } else if (pose === 'happy' || activeExpr === 'laughing') {
+    reactSy = 1.0 + Math.sin(time * 10.4 + seed) * 0.038;
+  } else if (pose === 'angry' || activeExpr === 'shouting') {
+    reactSy = 1.0 + Math.sin(time * 12 + seed) * 0.025;
+  } else if (pose === 'running') {
+    reactSy = 1.0 + Math.abs(Math.sin(time * 9.5)) * 0.035;
+  }
+  const sy = reactSy * Math.max(0.75, Math.min(1.12, enterScale));
+  const sx = 1 / Math.sqrt(Math.max(0.75, sy));
+
   ctx.save();
   ctx.translate(x, y + ghostFloat);
-  if (dimmed) ctx.globalAlpha = 0.82;
+  if (dimmed) ctx.globalAlpha = 0.84;
 
-  // Ground contact shadow
+  // Dual-layer Ground Contact Shadow (soft wide ambient + crisp dark contact core)
   ctx.save();
-  ctx.fillStyle = bgIsDark ? 'rgba(0,0,0,0.42)' : 'rgba(15,23,42,0.22)';
-  const shadowRx = (pose === 'running' ? 24 : 18) * u;
+  const shadowRx = (pose === 'running' ? 25 : 19) * u;
+  ctx.fillStyle = bgIsDark ? 'rgba(0, 0, 0, 0.28)' : 'rgba(15, 23, 42, 0.14)';
   ctx.beginPath();
-  ctx.ellipse(0, -ghostFloat, shadowRx, 3.8 * u, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -ghostFloat + u * 0.4, shadowRx * 1.28, 5.2 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = bgIsDark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(15, 23, 42, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(0, -ghostFloat, shadowRx * 0.86, 2.8 * u, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  ctx.scale(facing, 1);
+  ctx.scale(facing * sx, sy);
 
   if (ch.style === 'neon') {
     ctx.shadowColor = accent;
