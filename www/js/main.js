@@ -22,7 +22,7 @@ import {
 import { renderSceneFrame } from './engine/renderer.js';
 import { normalizeBgId } from './engine/backgrounds.js';
 import { audioEngine } from './engine/audioEngine.js';
-import { ttsService } from './services/ttsService.js';
+import { ttsService, getSampleTextForLang } from './services/ttsService.js';
 import {
   saveProject,
   listProjects,
@@ -150,7 +150,11 @@ function renderSampleScripts() {
       state.project.scriptText = sample.script;
       state.project.aspect = sample.aspect;
       state.project.background = sample.background;
-      state.project.ttsLang = sample.id.includes('-hi') ? 'hi-IN' : 'en-US';
+      state.project.ttsLang = sample.id.includes('-bho')
+        ? 'bho-IN'
+        : sample.id.includes('-hi')
+          ? 'hi-IN'
+          : 'en-US';
       $('#script-textarea').value = sample.script;
       $('#quick-voice-lang').value = state.project.ttsLang;
       syncCanvasDimensions();
@@ -763,6 +767,7 @@ function populateVoiceSelect() {
 function syncSettingsModal() {
   const s = getSettings();
   $('#settings-tts-provider').value = s.ttsProvider;
+  $('#settings-voice-lang').value = state.project.ttsLang || 'en-US';
   $('#settings-el-key').value = s.elevenLabsApiKey || '';
   $('#settings-el-voice').value = s.elevenLabsVoiceId || '21m00Tcm4TlvDq8ikWAM';
   $('#settings-oa-key').value = s.openAiApiKey || '';
@@ -888,7 +893,7 @@ function bindEvents() {
     }
     showToast('Speaking & syncing scene duration...');
     const res = await ttsService.speak(sc.text, {
-      lang: sc.lang || state.project.ttsLang,
+      lang: state.project.ttsLang === 'bho-IN' ? 'bho-IN' : (sc.lang || state.project.ttsLang),
       voiceName: state.project.ttsVoiceName,
       speed: state.project.ttsSpeed,
       pitch: state.project.ttsPitch,
@@ -962,9 +967,30 @@ function bindEvents() {
   });
 
   // Quick voice controls
+  const engineHint = $('#tts-engine-hint');
+  if (engineHint && ttsService.isNativePlatform()) {
+    engineHint.textContent = 'Native Android TTS active (@capacitor-community/text-to-speech). Bhojpuri tries bho-IN first, then falls back to hi-IN.';
+  }
   $('#quick-voice-lang').addEventListener('change', (e) => {
     state.project.ttsLang = e.target.value;
     scheduleAutoSave();
+  });
+  $('#btn-quick-test-voice').addEventListener('click', async () => {
+    const lang = $('#quick-voice-lang').value || state.project.ttsLang || 'en-US';
+    const sample = getSampleTextForLang(lang);
+    showToast(`Testing ${lang} voice...`);
+    const res = await ttsService.speak(sample, {
+      lang,
+      voiceName: state.project.ttsVoiceName,
+      speed: state.project.ttsSpeed,
+      pitch: state.project.ttsPitch,
+      onStart: () => (state.speakingNow = true),
+      onEnd: () => (state.speakingNow = false),
+    });
+    if (res?.provider) {
+      const fb = res.fallbackUsed ? ` (fallback: ${res.lang})` : ` (${res.lang})`;
+      showToast(`Played via ${res.provider}${fb}`);
+    }
   });
   $('#quick-speed').addEventListener('input', (e) => {
     const v = Number(e.target.value);
@@ -1061,6 +1087,7 @@ function bindEvents() {
       openAiApiKey: $('#settings-oa-key').value.trim(),
       openAiVoice: $('#settings-oa-voice').value,
     });
+    state.project.ttsLang = $('#settings-voice-lang').value || 'en-US';
     state.project.ttsVoiceName = $('#settings-voice-select').value;
     state.project.ttsSpeed = Number($('#settings-speed').value);
     state.project.ttsPitch = Number($('#settings-pitch').value);
@@ -1069,17 +1096,20 @@ function bindEvents() {
     closeModal('modal-settings');
     showToast('Voice & API settings saved');
   });
-  $('#btn-test-voice').addEventListener('click', () => {
-    const lang = state.project.ttsLang || 'en-US';
-    const sample = lang.startsWith('hi')
-      ? 'नमस्ते! स्टिकस्टूडियो प्रो में आपका स्वागत है।'
-      : 'Welcome to StickStudio Pro! Your voiceover sounds crisp and ready.';
-    ttsService.speak(sample, {
+  $('#btn-test-voice').addEventListener('click', async () => {
+    const lang = $('#settings-voice-lang').value || state.project.ttsLang || 'en-US';
+    const sample = getSampleTextForLang(lang);
+    showToast(`Testing ${lang} voice...`);
+    const res = await ttsService.speak(sample, {
       lang,
       voiceName: $('#settings-voice-select').value,
       speed: Number($('#settings-speed').value),
       pitch: Number($('#settings-pitch').value),
     });
+    if (res?.provider) {
+      const fb = res.fallbackUsed ? ` (fallback: ${res.lang})` : ` (${res.lang})`;
+      showToast(`Played via ${res.provider}${fb}`);
+    }
   });
 
   // Projects actions

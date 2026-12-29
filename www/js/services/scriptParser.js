@@ -81,7 +81,7 @@ export function detectPose(text) {
 
 export function detectExpression(text, pose) {
   const lower = (text || '').toLowerCase();
-  if (/(laugh|haha|lol|funny|hilarious|best|legend|smile|awesome|खुश|हंस)/.test(lower)) {
+  if (/(laugh|haha|lol|funny|hilarious|best|legend|smile|awesome|खुश|हंस|हँस|मुस्कुरा)/.test(lower)) {
     return 'laughing';
   }
   if (/(shout|yell|freaking|scream|omg|what!|\?!|!\s*$)/.test(lower)) {
@@ -100,16 +100,16 @@ export function detectProps(text, pose) {
   const lower = (text || '').toLowerCase();
   const props = [];
 
-  if (/(coffee|cafe|mug|espresso|sipping|tea|latte|कॉफी|चाय)/.test(lower)) {
+  if (/(coffee|cafe|mug|espresso|sipping|tea|latte|कॉफी|चाय|कैफे)/.test(lower)) {
     props.push('coffee-mug');
   }
-  if (/(phone|texted|smartphone|message|app|emoji|फोन)/.test(lower)) {
+  if (/(phone|texted|smartphone|message|app|emoji|फोन|मैसेज)/.test(lower)) {
     props.push('smartphone');
   }
-  if (/(cash|money|dollar|rich|client|paid|million|buy|pizza|पैसे|रुपए)/.test(lower)) {
+  if (/(cash|money|dollar|rich|client|paid|million|buy|pizza|पैसे|पैसा|रुपए|गड्डी)/.test(lower)) {
     props.push('money-stack');
   }
-  if (/(card|poker|deal|game|playing)/.test(lower)) {
+  if (/(card|poker|deal|game|playing|ताश)/.test(lower)) {
     props.push('playing-cards');
   }
   if (/(hairdryer|dryer|blow|drying|hair)/.test(lower)) {
@@ -138,7 +138,7 @@ export function detectProps(text, pose) {
 
 export function detectBackgroundHint(text, fallbackBg = null) {
   const lower = (text || '').toLowerCase();
-  if (/(cafe|coffee|espresso|latte|restaurant|barista)/.test(lower)) return 'cozy-cafe';
+  if (/(cafe|coffee|espresso|latte|restaurant|barista|कैफे|चाय)/.test(lower)) return 'cozy-cafe';
   if (/(car|driving|road|highway|traffic|steering|uber|cruising)/.test(lower)) return 'car-interior';
   if (/(bedroom|sleep|night|gaming|neon|2am|two in the morning|controller)/.test(lower)) return 'purple-neon-bedroom';
   if (/(bathroom|mirror|shower|tooth|hairdryer|brush)/.test(lower)) return 'modern-bathroom';

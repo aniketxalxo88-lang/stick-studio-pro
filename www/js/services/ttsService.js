@@ -1,18 +1,101 @@
-// AI Voice Generator (TTS): Web Speech + Capacitor TTS bridge + optional ElevenLabs / OpenAI API
+// AI Voice Generator (TTS)
+// Supports @capacitor-community/text-to-speech on native Android WebView (fixing silent Web Speech API),
+// Bhojpuri (bho-IN) with graceful fallback to Hindi (hi-IN), English (en-IN/en-US/en-GB),
+// Web Speech API browser fallback, and optional ElevenLabs / OpenAI custom API keys.
 
 import { getSettings } from './storage.js';
 import { estimateSpeechDuration, isHindiText } from './scriptParser.js';
 
+export const LANGUAGE_OPTIONS = [
+  { value: 'en-US', label: 'English (US)' },
+  { value: 'en-IN', label: 'English (India)' },
+  { value: 'en-GB', label: 'English (UK)' },
+  { value: 'hi-IN', label: 'Hindi (हिन्दी)' },
+  { value: 'bho-IN', label: 'Bhojpuri (भोजपुरी)' },
+];
+
+export function getSampleTextForLang(lang = 'en-US') {
+  const l = (lang || 'en-US').toLowerCase();
+  if (l.startsWith('bho')) {
+    return 'नमस्कार! स्टिकस्टूडियो प्रो में राउर स्वागत बा। आज हमनी के एगो मज़ेदार कहानी बनावे जा रहल बानी जा!';
+  }
+  if (l.startsWith('hi')) {
+    return 'नमस्ते! स्टिकस्टूडियो प्रो में आपका स्वागत है। चलिए आज एक शानदार कार्टून वीडियो बनाते हैं!';
+  }
+  if (l === 'en-in') {
+    return 'Hello and welcome to StickStudio Pro! Your cartoon video voiceover is working smoothly.';
+  }
+  return 'Welcome to StickStudio Pro! Your voiceover sounds crisp and ready.';
+}
+
 class TtsService {
   constructor() {
     this.voices = [];
+    this.supportedLangs = null;
     this.activeAudio = null;
     this.speaking = false;
     this.listeners = new Set();
+    this._cachedPlugin = null;
     this.initVoices();
   }
 
-  initVoices() {
+  isNativePlatform() {
+    try {
+      return Boolean(window.Capacitor?.isNativePlatform?.());
+    } catch {
+      return false;
+    }
+  }
+
+  getNativeTts() {
+    if (this._cachedPlugin) return this._cachedPlugin;
+    try {
+      if (window.Capacitor?.Plugins?.TextToSpeech) {
+        this._cachedPlugin = window.Capacitor.Plugins.TextToSpeech;
+        return this._cachedPlugin;
+      }
+      if (typeof window.Capacitor?.registerPlugin === 'function' && this.isNativePlatform()) {
+        this._cachedPlugin = window.Capacitor.registerPlugin('TextToSpeech');
+        return this._cachedPlugin;
+      }
+    } catch (err) {
+      console.warn('Capacitor TextToSpeech plugin lookup failed:', err);
+    }
+    return null;
+  }
+
+  hasCapacitorTts() {
+    return Boolean(this.getNativeTts());
+  }
+
+  async initVoices() {
+    // Prefer native Capacitor TTS voices on Android/iOS APK
+    const nativeTts = this.getNativeTts();
+    if (nativeTts && this.isNativePlatform()) {
+      try {
+        const res = await nativeTts.getSupportedVoices?.();
+        if (Array.isArray(res?.voices) && res.voices.length > 0) {
+          this.voices = res.voices.map((v, idx) => ({
+            ...v,
+            voiceIndex: idx,
+          }));
+          this.notifyVoices();
+        }
+      } catch (err) {
+        console.warn('Could not load native TTS voices:', err);
+      }
+      try {
+        const langRes = await nativeTts.getSupportedLanguages?.();
+        if (Array.isArray(langRes?.languages)) {
+          this.supportedLangs = langRes.languages.map((l) => String(l).toLowerCase().replace('_', '-'));
+        }
+      } catch {
+        // Optional helper
+      }
+      return;
+    }
+
+    // Browser Web Speech API
     if (!('speechSynthesis' in window)) return;
     const load = () => {
       this.voices = window.speechSynthesis.getVoices() || [];
@@ -35,23 +118,66 @@ class TtsService {
 
   getSortedVoices(preferredLang = '') {
     const all = this.voices || [];
-    const filtered = preferredLang
-      ? all.filter((v) => v.lang.toLowerCase().startsWith(preferredLang.slice(0, 2).toLowerCase()))
+    const prefix = preferredLang ? preferredLang.slice(0, 3).toLowerCase().replace('-', '') : '';
+    const filtered = prefix
+      ? all.filter((v) => {
+          const vl = (v.lang || '').toLowerCase().replace('_', '-');
+          if (prefix === 'bho') return vl.startsWith('bho') || vl.startsWith('hi');
+          return vl.startsWith(prefix.slice(0, 2));
+        })
       : all;
     const pool = filtered.length > 0 ? filtered : all;
     return [...pool].sort((a, b) => {
-      const aHi = a.lang.toLowerCase().startsWith('hi');
-      const bHi = b.lang.toLowerCase().startsWith('hi');
-      const aEn = a.lang.toLowerCase().startsWith('en');
-      const bEn = b.lang.toLowerCase().startsWith('en');
-      if (aHi !== bHi) return aHi ? -1 : 1;
-      if (aEn !== bEn) return aEn ? -1 : 1;
-      return a.name.localeCompare(b.name);
+      const al = (a.lang || '').toLowerCase();
+      const bl = (b.lang || '').toLowerCase();
+      const score = (l) => (l.startsWith('bho') ? 0 : l.startsWith('hi') ? 1 : l.startsWith('en-in') ? 2 : l.startsWith('en') ? 3 : 4);
+      const diff = score(al) - score(bl);
+      if (diff !== 0) return diff;
+      return (a.name || '').localeCompare(b.name || '');
     });
   }
 
-  hasCapacitorTts() {
-    return Boolean(window.Capacitor?.Plugins?.TextToSpeech);
+  /**
+   * Builds ordered fallback language list so Bhojpuri (bho-IN) cleanly tries bho-IN first
+   * and falls back to hi-IN (for clear Devanagari narration on Android/Web Speech).
+   */
+  getLangCandidates(requestedLang = 'en-US') {
+    const norm = String(requestedLang || 'en-US').replace('_', '-');
+    const lower = norm.toLowerCase();
+    if (lower.startsWith('bho')) return ['bho-IN', 'hi-IN', 'hi', 'en-IN', 'en-US'];
+    if (lower.startsWith('hi')) return ['hi-IN', 'hi', 'en-IN', 'en-US'];
+    if (lower === 'en-in') return ['en-IN', 'en-GB', 'en-US', 'en'];
+    if (lower === 'en-gb') return ['en-GB', 'en-US', 'en'];
+    return [norm, 'en-US', 'en'];
+  }
+
+  async resolveNativeLang(nativeTts, requestedLang) {
+    const candidates = this.getLangCandidates(requestedLang);
+    for (const candidate of candidates) {
+      try {
+        if (typeof nativeTts.isLanguageSupported === 'function') {
+          const check = await nativeTts.isLanguageSupported({ lang: candidate });
+          if (check?.supported) {
+            return {
+              lang: candidate,
+              fallbackUsed: candidate.toLowerCase() !== String(requestedLang).toLowerCase(),
+            };
+          }
+        } else if (this.supportedLangs && this.supportedLangs.includes(candidate.toLowerCase())) {
+          return {
+            lang: candidate,
+            fallbackUsed: candidate.toLowerCase() !== String(requestedLang).toLowerCase(),
+          };
+        }
+      } catch {
+        // Continue to next candidate
+      }
+    }
+    // If capability query returned nothing, try requestedLang directly or hi-IN for Bhojpuri
+    return {
+      lang: String(requestedLang).toLowerCase().startsWith('bho') ? 'hi-IN' : candidates[0],
+      fallbackUsed: String(requestedLang).toLowerCase().startsWith('bho'),
+    };
   }
 
   pickVoice(lang, voiceName) {
@@ -60,13 +186,16 @@ class TtsService {
       const exact = all.find((v) => v.name === voiceName);
       if (exact) return exact;
     }
-    const targetPrefix = (lang || 'en').slice(0, 2).toLowerCase();
-    return (
-      all.find((v) => v.lang.toLowerCase() === (lang || '').toLowerCase()) ||
-      all.find((v) => v.lang.toLowerCase().startsWith(targetPrefix)) ||
-      all[0] ||
-      null
-    );
+    const candidates = this.getLangCandidates(lang);
+    for (const cand of candidates) {
+      const cl = cand.toLowerCase();
+      const exact = all.find((v) => (v.lang || '').toLowerCase().replace('_', '-') === cl);
+      if (exact) return exact;
+      const prefix = cl.split('-')[0];
+      const byPrefix = all.find((v) => (v.lang || '').toLowerCase().startsWith(prefix));
+      if (byPrefix) return byPrefix;
+    }
+    return all[0] || null;
   }
 
   stop() {
@@ -76,9 +205,10 @@ class TtsService {
         window.speechSynthesis.cancel();
       } catch {}
     }
-    if (this.hasCapacitorTts()) {
+    const nativeTts = this.getNativeTts();
+    if (nativeTts) {
       try {
-        window.Capacitor.Plugins.TextToSpeech.stop?.();
+        nativeTts.stop?.();
       } catch {}
     }
     if (this.activeAudio) {
@@ -90,25 +220,39 @@ class TtsService {
     }
   }
 
+  async openVoiceDataInstall() {
+    const nativeTts = this.getNativeTts();
+    if (nativeTts?.openInstall) {
+      try {
+        await nativeTts.openInstall();
+        return true;
+      } catch {}
+    }
+    return false;
+  }
+
   /**
-   * Speaks a scene line and returns actual elapsed duration (in seconds) for automatic sync.
+   * Speaks text via Cloud API (if configured), @capacitor-community/text-to-speech on Android APK,
+   * or Web Speech API fallback in browsers. Returns actual duration & active provider/language.
    */
   async speak(text, options = {}) {
     this.stop();
     const clean = (text || '').trim();
-    if (!clean) return { duration: 2.5, provider: 'none' };
+    if (!clean) return { duration: 2.5, provider: 'none', lang: 'en-US' };
 
     const settings = getSettings();
     const speed = Math.max(0.8, Math.min(1.3, Number(options.speed) || 1.0));
     const pitch = Math.max(0.7, Math.min(1.4, Number(options.pitch) || 1.0));
-    const lang = options.lang || (isHindiText(clean) ? 'hi-IN' : 'en-US');
+    const requestedLang = options.lang || (isHindiText(clean) ? 'hi-IN' : 'en-US');
     const voiceName = options.voiceName || '';
 
     // 1. Optional ElevenLabs API if configured
     if (settings.ttsProvider === 'elevenlabs' && settings.elevenLabsApiKey) {
       try {
+        options.onStart?.();
         const res = await this.speakElevenLabs(clean, settings, speed);
-        return res;
+        options.onEnd?.(res.duration);
+        return { ...res, lang: requestedLang };
       } catch (err) {
         console.warn('ElevenLabs TTS failed, falling back to device TTS:', err);
       }
@@ -117,46 +261,83 @@ class TtsService {
     // 2. Optional OpenAI TTS API if configured
     if (settings.ttsProvider === 'openai' && settings.openAiApiKey) {
       try {
+        options.onStart?.();
         const res = await this.speakOpenAi(clean, settings, speed);
-        return res;
+        options.onEnd?.(res.duration);
+        return { ...res, lang: requestedLang };
       } catch (err) {
         console.warn('OpenAI TTS failed, falling back to device TTS:', err);
       }
     }
 
-    // 3. Native Capacitor TTS plugin on Android if installed
-    if (this.hasCapacitorTts()) {
-      try {
-        const started = performance.now();
-        this.speaking = true;
-        options.onStart?.();
-        await window.Capacitor.Plugins.TextToSpeech.speak({
-          text: clean,
-          lang,
-          rate: speed,
-          pitch,
-          volume: 1.0,
-        });
-        this.speaking = false;
-        const duration = Math.max(1.5, Math.round(((performance.now() - started) / 1000) * 10) / 10);
-        options.onEnd?.(duration);
-        return { duration, provider: 'capacitor' };
-      } catch (err) {
-        this.speaking = false;
-        console.warn('Capacitor TTS failed, falling back to Web Speech:', err);
+    // 3. Native Android / iOS Capacitor TextToSpeech (@capacitor-community/text-to-speech)
+    const nativeTts = this.getNativeTts();
+    if (nativeTts && (this.isNativePlatform() || !('speechSynthesis' in window))) {
+      const resolved = await this.resolveNativeLang(nativeTts, requestedLang);
+      const tryLangs = [
+        resolved.lang,
+        ...this.getLangCandidates(requestedLang).filter((l) => l !== resolved.lang),
+      ];
+
+      for (const langCode of tryLangs) {
+        try {
+          const started = performance.now();
+          this.speaking = true;
+          options.onStart?.();
+
+          const speakOpts = {
+            text: clean,
+            lang: langCode,
+            rate: speed,
+            pitch,
+            volume: 1.0,
+            category: 'playback',
+            queueStrategy: 0, // Flush
+          };
+
+          // Attach explicit native voice index only if the user selected a matching voice
+          if (voiceName) {
+            const matchIdx = this.voices.findIndex((v) => v.name === voiceName);
+            if (matchIdx >= 0 && Number.isInteger(this.voices[matchIdx].voiceIndex)) {
+              speakOpts.voice = this.voices[matchIdx].voiceIndex;
+            }
+          }
+
+          await nativeTts.speak(speakOpts);
+          this.speaking = false;
+          const elapsed = (performance.now() - started) / 1000;
+          const duration = elapsed > 0.4
+            ? Math.max(1.5, Math.round((elapsed + 0.25) * 10) / 10)
+            : estimateSpeechDuration(clean, speed);
+          options.onEnd?.(duration);
+          return {
+            duration,
+            provider: 'capacitor-tts',
+            lang: langCode,
+            fallbackUsed: langCode.toLowerCase() !== String(requestedLang).toLowerCase(),
+          };
+        } catch (err) {
+          this.speaking = false;
+          console.warn(`Capacitor TTS failed for lang=${langCode}, trying next fallback:`, err);
+        }
       }
     }
 
-    // 4. Web Speech API
+    // 4. Browser Web Speech API fallback
     if ('speechSynthesis' in window) {
       return new Promise((resolve) => {
         const utter = new SpeechSynthesisUtterance(clean);
-        const voice = this.pickVoice(lang, voiceName);
-        if (voice) utter.voice = voice;
-        utter.lang = voice?.lang || lang;
+        const voice = this.pickVoice(requestedLang, voiceName);
+        if (voice) {
+          utter.voice = voice;
+          utter.lang = voice.lang;
+        } else {
+          utter.lang = String(requestedLang).toLowerCase().startsWith('bho') ? 'hi-IN' : requestedLang;
+        }
         utter.rate = speed;
         utter.pitch = pitch;
 
+        const usedLang = utter.lang || requestedLang;
         let startedAt = 0;
         let settled = false;
         const finish = (actualSec) => {
@@ -165,7 +346,12 @@ class TtsService {
           this.speaking = false;
           const dur = actualSec || estimateSpeechDuration(clean, speed);
           options.onEnd?.(dur);
-          resolve({ duration: dur, provider: 'webspeech' });
+          resolve({
+            duration: dur,
+            provider: 'webspeech',
+            lang: usedLang,
+            fallbackUsed: usedLang.toLowerCase() !== String(requestedLang).toLowerCase(),
+          });
         };
 
         utter.onstart = () => {
@@ -182,7 +368,6 @@ class TtsService {
 
         try {
           window.speechSynthesis.speak(utter);
-          // Safety guard if browser doesn't fire onend
           const guardMs = Math.max(6000, estimateSpeechDuration(clean, speed) * 2400);
           setTimeout(() => finish(null), guardMs);
         } catch {
@@ -192,7 +377,7 @@ class TtsService {
     }
 
     const est = estimateSpeechDuration(clean, speed);
-    return { duration: est, provider: 'estimated' };
+    return { duration: est, provider: 'estimated', lang: requestedLang };
   }
 
   async speakElevenLabs(text, settings, speed) {

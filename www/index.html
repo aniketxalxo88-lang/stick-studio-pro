@@ -129,13 +129,15 @@
 
             <div class="panel-section">
               <span class="field-label">Quick Voice Controls</span>
-              <div class="field-row">
-                <select id="quick-voice-lang" class="select">
+              <div class="field-row" style="display:flex;gap:6px;align-items:center;">
+                <select id="quick-voice-lang" class="select" style="flex:1;">
                   <option value="en-US">English (US)</option>
                   <option value="en-IN">English (India)</option>
                   <option value="en-GB">English (UK)</option>
                   <option value="hi-IN">Hindi (हिन्दी)</option>
+                  <option value="bho-IN">Bhojpuri (भोजपुरी)</option>
                 </select>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-quick-test-voice" title="Test selected voice right now">Test Voice</button>
               </div>
               <div class="slider-row" style="margin-bottom:6px;">
                 <span style="font-size:12px;width:46px;color:var(--text-muted);">Speed</span>
@@ -147,6 +149,7 @@
                 <input type="range" id="quick-pitch" min="0.7" max="1.4" step="0.05" value="1.0" />
                 <span class="slider-val" id="quick-pitch-val">1.0</span>
               </div>
+              <p class="hint-text" id="tts-engine-hint">Bhojpuri tries <code>bho-IN</code> first and smoothly falls back to <code>hi-IN</code> for clear Devanagari speech.</p>
             </div>
           </div>
 
@@ -229,15 +232,23 @@
       <div class="panel-section">
         <label class="field-label" for="settings-tts-provider">TTS Engine</label>
         <select id="settings-tts-provider" class="select">
-          <option value="system">Built-in Web Speech / Capacitor TTS (Free)</option>
+          <option value="system">Built-in Android TTS / Web Speech (Free)</option>
           <option value="elevenlabs">ElevenLabs API (Custom Key)</option>
           <option value="openai">OpenAI TTS API (Custom Key)</option>
         </select>
-        <p class="hint-text">Built-in TTS works offline/natively on Android &amp; browsers. Custom keys run directly from your device.</p>
+        <p class="hint-text">Uses <code>@capacitor-community/text-to-speech</code> natively inside Android APK and Web Speech API in browsers.</p>
       </div>
 
       <div class="panel-section">
-        <label class="field-label" for="settings-voice-select">Device Voice (Hindi &amp; English)</label>
+        <label class="field-label" for="settings-voice-lang">Voice Language (Hindi, Bhojpuri &amp; English)</label>
+        <select id="settings-voice-lang" class="select" style="margin-bottom:10px;">
+          <option value="en-US">English (US)</option>
+          <option value="en-IN">English (India)</option>
+          <option value="en-GB">English (UK)</option>
+          <option value="hi-IN">Hindi (हिन्दी)</option>
+          <option value="bho-IN">Bhojpuri (भोजपुरी)</option>
+        </select>
+        <label class="field-label" for="settings-voice-select">Device Voice (Optional override)</label>
         <select id="settings-voice-select" class="select"></select>
         <div class="slider-row" style="margin-top:10px;">
           <span style="font-size:12px;width:46px;color:var(--text-muted);">Speed</span>
