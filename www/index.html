@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="StickStudio Pro — Automatic Stickman Video Studio with Script-to-Scene AI Timeline, Hindi & English TTS Voiceover, 24 Animated Characters, and 16:9/9:16 Video Export." />
+  <meta name="theme-color" content="#111317" />
+  <title>StickStudio Pro — Automatic Stickman Video Studio</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/studio.css" />
+</head>
+<body>
+  <div class="studio-app" id="studio-app">
+    <!-- Top Studio Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="./assets/icon.svg" alt="StickStudio Pro" class="brand-mark" />
+        <div class="brand-text">
+          <h1>StickStudio Pro</h1>
+          <span class="save-status" id="save-status">
+            <span class="save-dot" id="save-dot"></span>
+            <span id="save-label">Auto-saved</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="aspect-switch" role="group" aria-label="Video Aspect Ratio">
+          <button type="button" class="aspect-btn active" id="aspect-16-9" data-aspect="16:9">16:9</button>
+          <button type="button" class="aspect-btn" id="aspect-9-16" data-aspect="9:16">9:16</button>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn-icon" id="btn-projects" title="Projects" aria-label="Projects"></button>
+        <button type="button" class="btn-icon" id="btn-settings" title="Voice & API Settings" aria-label="Settings"></button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-open-export">
+          <span id="ico-export-wrap"></span>
+          <span class="btn-label-hide-sm">Export</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Studio Workspace -->
+    <main class="workspace">
+      <!-- Live Stage + Transport + Desktop Timeline -->
+      <section class="stage-pane" aria-label="Video Preview Stage">
+        <div class="stage-well">
+          <div class="canvas-frame" id="canvas-frame">
+            <canvas id="stage-canvas" width="1280" height="720"></canvas>
+            <span class="stage-badge" id="stage-badge">Scene 1 / 1</span>
+          </div>
+        </div>
+
+        <div class="scrub-track" id="scrub-track" title="Click to scrub timeline">
+          <div class="scrub-fill" id="scrub-fill"></div>
+        </div>
+
+        <div class="transport-bar">
+          <div class="transport-left">
+            <button type="button" class="btn-icon" id="btn-prev-scene" title="Previous Scene" aria-label="Previous Scene"></button>
+            <button type="button" class="play-btn" id="btn-play-pause" title="Play / Pause" aria-label="Play or Pause"></button>
+            <button type="button" class="btn-icon" id="btn-next-scene" title="Next Scene" aria-label="Next Scene"></button>
+            <span class="timecode"><strong id="tc-current">0:00</strong> / <span id="tc-total">0:00</span></span>
+          </div>
+          <div class="transport-right">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-preview-voice" title="Preview Voice & Sync Scene Duration">
+              <span id="ico-mic-wrap"></span>
+              <span class="btn-label-hide-sm">Voice</span>
+            </button>
+            <button type="button" class="btn-icon" id="btn-mute-bgm" title="Toggle Background Music" aria-label="Toggle Background Music"></button>
+          </div>
+        </div>
+
+        <!-- Horizontal Desktop Timeline Strip -->
+        <div class="desktop-timeline">
+          <div class="dt-head">
+            <span id="dt-summary">Timeline · 0 scenes</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dt-add">+ Add Scene</button>
+          </div>
+          <div class="dt-strip" id="dt-strip"></div>
+        </div>
+      </section>
+
+      <!-- Mobile Bottom / Desktop Right Inspector Panel -->
+      <aside class="inspector-pane" aria-label="Studio Inspector">
+        <nav class="tab-bar" role="tablist">
+          <button type="button" class="tab-btn active" role="tab" data-tab="script" id="tab-btn-script"></button>
+          <button type="button" class="tab-btn" role="tab" data-tab="scenes" id="tab-btn-scenes"></button>
+          <button type="button" class="tab-btn" role="tab" data-tab="cast" id="tab-btn-cast"></button>
+          <button type="button" class="tab-btn" role="tab" data-tab="fx" id="tab-btn-fx"></button>
+        </nav>
+
+        <div class="tab-content">
+          <!-- Script-to-Scene Tab -->
+          <div class="tab-pane active" id="pane-script">
+            <div class="panel-section">
+              <label class="field-label" for="project-title-input">Project Title</label>
+              <input type="text" id="project-title-input" class="input input-sm" placeholder="My Stickman Explainer" />
+            </div>
+
+            <div class="panel-section">
+              <span class="field-label">Quick Starter Scripts</span>
+              <div class="chip-scroll" id="sample-scripts-bar"></div>
+            </div>
+
+            <div class="panel-section">
+              <div class="section-head-inline">
+                <label class="field-label" for="script-textarea">Script (1–10 min)</label>
+                <select id="sentences-per-scene" class="select" style="width:auto;padding:4px 8px;font-size:11.5px;">
+                  <option value="1">1 sentence / scene</option>
+                  <option value="2" selected>2 sentences / scene</option>
+                </select>
+              </div>
+              <textarea id="script-textarea" class="textarea" rows="8" placeholder="Paste your 1–10 minute English or Hindi script here...&#10;&#10;Tip: Use 'Student: ...' and 'Professor: ...' for automatic 2-character dialogue scenes!"></textarea>
+              <div class="script-metrics">
+                <span id="script-word-count">0 words</span>
+                <span class="duration-pill" id="script-duration-est">Est. 0:00 (Target 1–10 min)</span>
+              </div>
+              <div class="action-row">
+                <button type="button" class="btn btn-primary" id="btn-generate-scenes"></button>
+                <button type="button" class="btn btn-secondary" id="btn-sync-all" title="Recalculate all scene durations to match TTS speed"></button>
+              </div>
+            </div>
+
+            <div class="panel-section">
+              <span class="field-label">Quick Voice Controls</span>
+              <div class="field-row">
+                <select id="quick-voice-lang" class="select">
+                  <option value="en-US">English (US)</option>
+                  <option value="en-IN">English (India)</option>
+                  <option value="en-GB">English (UK)</option>
+                  <option value="hi-IN">Hindi (हिन्दी)</option>
+                </select>
+              </div>
+              <div class="slider-row" style="margin-bottom:6px;">
+                <span style="font-size:12px;width:46px;color:var(--text-muted);">Speed</span>
+                <input type="range" id="quick-speed" min="0.8" max="1.3" step="0.05" value="1.0" />
+                <span class="slider-val" id="quick-speed-val">1.0x</span>
+              </div>
+              <div class="slider-row">
+                <span style="font-size:12px;width:46px;color:var(--text-muted);">Pitch</span>
+                <input type="range" id="quick-pitch" min="0.7" max="1.4" step="0.05" value="1.0" />
+                <span class="slider-val" id="quick-pitch-val">1.0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Scenes Timeline Tab -->
+          <div class="tab-pane" id="pane-scenes">
+            <div class="section-head-inline" style="margin-bottom:10px;">
+              <span class="field-label" id="scenes-count-label">Scenes (0)</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-add-scene">+ Add Scene</button>
+            </div>
+            <div class="scene-list" id="scene-list"></div>
+          </div>
+
+          <!-- Cast / 24 Characters Tab -->
+          <div class="tab-pane" id="pane-cast"></div>
+
+          <!-- FX: Backgrounds, Camera, Props, Captions, BGM Tab -->
+          <div class="tab-pane" id="pane-fx">
+            <div class="panel-section">
+              <span class="field-label">Background Preset</span>
+              <div class="bg-grid" id="bg-grid"></div>
+            </div>
+
+            <div class="panel-section">
+              <div class="section-head-inline">
+                <span class="field-label">Active Scene Camera Motion</span>
+              </div>
+              <div class="chip-scroll" id="camera-motion-row"></div>
+            </div>
+
+            <div class="panel-section">
+              <span class="field-label">Active Scene Props</span>
+              <div class="prop-grid" id="prop-grid"></div>
+              <div class="field-row compact-row hidden" id="bubble-text-wrap">
+                <label class="field-label" for="bubble-text-input">Speech Bubble Callout</label>
+                <input type="text" id="bubble-text-input" class="input input-sm" maxlength="40" placeholder="Short punchy callout..." />
+              </div>
+            </div>
+
+            <div class="panel-section">
+              <div class="section-head-inline">
+                <span class="field-label">YouTube-Style Captions</span>
+                <label class="toggle-chip" style="padding:3px 9px;font-size:11px;">
+                  <input type="checkbox" id="toggle-captions" checked />
+                  <span>Show</span>
+                </label>
+              </div>
+              <div class="chip-scroll" id="caption-style-row"></div>
+            </div>
+
+            <div class="panel-section">
+              <span class="field-label">Background Music</span>
+              <div class="field-row">
+                <select id="music-track-select" class="select"></select>
+              </div>
+              <div class="slider-row" style="margin-bottom:8px;">
+                <span style="font-size:12px;width:52px;color:var(--text-muted);">Volume</span>
+                <input type="range" id="music-volume" min="0" max="1" step="0.02" value="0.22" />
+                <span class="slider-val" id="music-volume-val">22%</span>
+              </div>
+              <label class="btn btn-ghost btn-sm" style="width:100%;">
+                <span id="ico-upload-wrap"></span>
+                <span id="upload-music-label">Upload Custom MP3 / WAV</span>
+                <input type="file" id="music-file-input" accept="audio/*" hidden />
+              </label>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Settings Modal (TTS Voice + Custom API Key Slots) -->
+  <div class="modal-backdrop" id="modal-settings" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-head">
+        <h2 id="settings-title">Voice &amp; AI Settings</h2>
+        <button type="button" class="btn-icon" data-close-modal="modal-settings" aria-label="Close">✕</button>
+      </div>
+
+      <div class="panel-section">
+        <label class="field-label" for="settings-tts-provider">TTS Engine</label>
+        <select id="settings-tts-provider" class="select">
+          <option value="system">Built-in Web Speech / Capacitor TTS (Free)</option>
+          <option value="elevenlabs">ElevenLabs API (Custom Key)</option>
+          <option value="openai">OpenAI TTS API (Custom Key)</option>
+        </select>
+        <p class="hint-text">Built-in TTS works offline/natively on Android &amp; browsers. Custom keys run directly from your device.</p>
+      </div>
+
+      <div class="panel-section">
+        <label class="field-label" for="settings-voice-select">Device Voice (Hindi &amp; English)</label>
+        <select id="settings-voice-select" class="select"></select>
+        <div class="slider-row" style="margin-top:10px;">
+          <span style="font-size:12px;width:46px;color:var(--text-muted);">Speed</span>
+          <input type="range" id="settings-speed" min="0.8" max="1.3" step="0.05" value="1.0" />
+          <span class="slider-val" id="settings-speed-val">1.0x</span>
+        </div>
+        <div class="slider-row" style="margin-top:6px;">
+          <span style="font-size:12px;width:46px;color:var(--text-muted);">Pitch</span>
+          <input type="range" id="settings-pitch" min="0.7" max="1.4" step="0.05" value="1.0" />
+          <span class="slider-val" id="settings-pitch-val">1.0</span>
+        </div>
+      </div>
+
+      <div class="panel-section" id="elevenlabs-key-box">
+        <label class="field-label" for="settings-el-key">ElevenLabs API Key (Optional)</label>
+        <input type="password" id="settings-el-key" class="input input-sm" placeholder="sk_..." autocomplete="off" />
+        <label class="field-label" for="settings-el-voice" style="margin-top:8px;">ElevenLabs Voice ID</label>
+        <input type="text" id="settings-el-voice" class="input input-sm" placeholder="21m00Tcm4TlvDq8ikWAM" />
+      </div>
+
+      <div class="panel-section" id="openai-key-box">
+        <label class="field-label" for="settings-oa-key">OpenAI API Key (Optional)</label>
+        <input type="password" id="settings-oa-key" class="input input-sm" placeholder="sk-..." autocomplete="off" />
+        <label class="field-label" for="settings-oa-voice" style="margin-top:8px;">OpenAI Voice</label>
+        <select id="settings-oa-voice" class="select">
+          <option value="alloy">Alloy</option>
+          <option value="nova">Nova</option>
+          <option value="onyx">Onyx</option>
+          <option value="echo">Echo</option>
+          <option value="shimmer">Shimmer</option>
+        </select>
+      </div>
+
+      <div class="action-row">
+        <button type="button" class="btn btn-secondary" id="btn-test-voice">Test Voice</button>
+        <button type="button" class="btn btn-primary" id="btn-save-settings">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Projects Modal (IndexedDB Auto-Save Manager) -->
+  <div class="modal-backdrop" id="modal-projects" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="projects-title">
+      <div class="modal-head">
+        <h2 id="projects-title">Saved Projects</h2>
+        <button type="button" class="btn-icon" data-close-modal="modal-projects" aria-label="Close">✕</button>
+      </div>
+      <div class="action-row" style="margin-bottom:8px;">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-project">+ New Project</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-backup-json">Export JSON</button>
+        <label class="btn btn-ghost btn-sm">
+          Import JSON
+          <input type="file" id="import-json-input" accept="application/json" hidden />
+        </label>
+      </div>
+      <p class="hint-text">Long projects (1–10 min) auto-save locally in IndexedDB with localStorage fallback.</p>
+      <div class="project-list" id="project-list"></div>
+    </div>
+  </div>
+
+  <!-- Export Video Modal (MediaRecorder + AdHooks) -->
+  <div class="modal-backdrop" id="modal-export" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="export-title">
+      <div class="modal-head">
+        <h2 id="export-title">Export Video</h2>
+        <button type="button" class="btn-icon" data-close-modal="modal-export" aria-label="Close">✕</button>
+      </div>
+
+      <div class="panel-section">
+        <span class="field-label">Resolution &amp; Format</span>
+        <div class="quality-grid">
+          <button type="button" class="quality-card active" id="q-720p" data-quality="720p">
+            <strong>720p HD</strong>
+            <span id="q-720p-res">1280×720 · Free</span>
+          </button>
+          <button type="button" class="quality-card" id="q-1080p" data-quality="1080p">
+            <strong id="q-1080p-title">1080p Full HD</strong>
+            <span id="q-1080p-res">1920×1080 · Watch Ad</span>
+          </button>
+        </div>
+
+        <div class="ad-unlock-row">
+          <div>
+            <strong>1080p Full HD Export</strong>
+            <small id="ad-1080p-status">Locked — watch a short ad to unlock</small>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-ad-1080p">Watch Ad</button>
+        </div>
+
+        <div class="ad-unlock-row">
+          <div>
+            <strong>Remove Corner Watermark</strong>
+            <small id="ad-wm-status">Active on free exports</small>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-ad-watermark">Watch Ad</button>
+        </div>
+      </div>
+
+      <div class="export-progress-box hidden" id="export-progress-box">
+        <div class="export-meta">
+          <strong id="export-status-text">Rendering frames...</strong>
+          <span id="export-percent-text">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="export-progress-fill"></div>
+        </div>
+        <div class="export-meta">
+          <span id="export-scene-text">Scene 0 / 0</span>
+          <span id="export-eta-text">ETA --s</span>
+        </div>
+      </div>
+
+      <p class="hint-text" style="margin-bottom:12px;">
+        Records real-time Canvas animation + procedural/uploaded BGM via MediaRecorder (WebM/MP4). For voiceover inside exported files, connect ElevenLabs/OpenAI or mix audio in post.
+      </p>
+
+      <div class="action-row">
+        <button type="button" class="btn btn-danger hidden" id="btn-cancel-export">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-start-export">Start Video Export</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "stickstudio-pro",
+  "version": "1.0.0",
+  "description": "Mobile-first Automatic Stickman Video Studio with AI Voiceover, 24 Animated Characters, and Video Export.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "build": "node scripts/verify-web.mjs",
+    "cap:add:android": "npx cap add android",
+    "cap:sync": "npx cap sync android",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.2.0",
+    "@capacitor/core": "^7.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.2.0"
+  }
+}

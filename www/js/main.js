@@ -1,0 +1,1229 @@
+// StickStudio Pro — Main Application Controller
+
+import {
+  BACKGROUNDS,
+  CAMERA_MOTIONS,
+  PROPS,
+  CAPTION_STYLES,
+  MUSIC_TRACKS,
+  SAMPLE_SCRIPTS,
+  createDefaultProject,
+} from './data/presets.js';
+import { POSES, getCharacter } from './data/characters.js';
+import {
+  parseScriptToScenes,
+  countWords,
+  estimateSpeechDuration,
+  formatTime,
+  getTotalDuration,
+  detectPose,
+  createBubbleText,
+} from './services/scriptParser.js';
+import { renderSceneFrame } from './engine/renderer.js';
+import { audioEngine } from './engine/audioEngine.js';
+import { ttsService } from './services/ttsService.js';
+import {
+  saveProject,
+  listProjects,
+  loadLastProject,
+  deleteProject,
+  getSettings,
+  saveSettings,
+  exportProjectJson,
+} from './services/storage.js';
+import { initAdHooks } from './services/adHooks.js';
+import { exportProjectVideo, getExportResolution, triggerDownload } from './services/exporter.js';
+import { renderCastPanel } from './ui/characterPicker.js';
+import { icons } from './ui/icons.js';
+
+const state = {
+  project: createDefaultProject('16:9'),
+  activeSceneIndex: 0,
+  activeTab: 'script',
+  targetSlot: 'left',
+  charCategory: 'all',
+  charSearch: '',
+  isPlaying: false,
+  speakingNow: false,
+  playElapsed: 0, // seconds within current scene
+  globalClock: 0,
+  lastRafTime: 0,
+  exportQuality: '720p',
+  exportAbort: null,
+  saveTimer: null,
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+let stageCanvas;
+let stageCtx;
+
+function showToast(msg) {
+  const el = $('#toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+function getActiveScene() {
+  if (!state.project.scenes || state.project.scenes.length === 0) return null;
+  state.activeSceneIndex = Math.max(0, Math.min(state.project.scenes.length - 1, state.activeSceneIndex));
+  return state.project.scenes[state.activeSceneIndex];
+}
+
+function scheduleAutoSave() {
+  const dot = $('#save-dot');
+  const label = $('#save-label');
+  if (dot) dot.classList.add('saving');
+  if (label) label.textContent = 'Saving...';
+
+  clearTimeout(state.saveTimer);
+  state.saveTimer = setTimeout(async () => {
+    await saveProject(state.project);
+    if (dot) dot.classList.remove('saving');
+    if (label) label.textContent = 'Auto-saved';
+  }, 450);
+}
+
+function syncCanvasDimensions() {
+  const isPortrait = state.project.aspect === '9:16';
+  const frame = $('#canvas-frame');
+  frame.classList.toggle('portrait', isPortrait);
+  // High-DPI crisp stage preview buffer
+  stageCanvas.width = isPortrait ? 720 : 1280;
+  stageCanvas.height = isPortrait ? 1280 : 720;
+  $('#aspect-16-9').classList.toggle('active', !isPortrait);
+  $('#aspect-9-16').classList.toggle('active', isPortrait);
+  updateExportModalLabels();
+}
+
+function renderStaticIcons() {
+  $('#btn-projects').innerHTML = icons.folder();
+  $('#btn-settings').innerHTML = icons.settings();
+  $('#ico-export-wrap').innerHTML = icons.download();
+  $('#btn-prev-scene').innerHTML = icons.prev();
+  $('#btn-play-pause').innerHTML = icons.play();
+  $('#btn-next-scene').innerHTML = icons.next();
+  $('#ico-mic-wrap').innerHTML = icons.mic();
+  $('#btn-mute-bgm').innerHTML = icons.volume();
+  $('#ico-upload-wrap').innerHTML = icons.upload();
+
+  $('#tab-btn-script').innerHTML = `${icons.script()}<span>Script</span>`;
+  $('#tab-btn-scenes').innerHTML = `${icons.layers()}<span>Scenes</span>`;
+  $('#tab-btn-cast').innerHTML = `${icons.users()}<span>Cast</span>`;
+  $('#tab-btn-fx').innerHTML = `${icons.sparkles()}<span>FX</span>`;
+
+  $('#btn-generate-scenes').innerHTML = `${icons.wand()} Split into Scenes`;
+  $('#btn-sync-all').innerHTML = `${icons.sync()} Sync Time`;
+}
+
+function updateScriptMetrics() {
+  const text = $('#script-textarea').value;
+  const words = countWords(text);
+  const speed = Number(state.project.ttsSpeed) || 1.0;
+  const est = Math.round(
+    text
+      .split(/\r?\n+/)
+      .filter((l) => l.trim())
+      .reduce((acc, l) => acc + estimateSpeechDuration(l, speed), 0)
+  );
+  $('#script-word-count').textContent = `${words} word${words === 1 ? '' : 's'}`;
+  const pill = $('#script-duration-est');
+  pill.textContent = `Est. ${formatTime(est)} ${est >= 60 && est <= 600 ? '· Great 1–10m length' : ''}`;
+  pill.classList.toggle('ok', est >= 60 && est <= 600);
+}
+
+function renderSampleScripts() {
+  const bar = $('#sample-scripts-bar');
+  bar.innerHTML = SAMPLE_SCRIPTS.map(
+    (s) => `<button type="button" class="chip" data-sample="${s.id}">${s.label}</button>`
+  ).join('');
+  bar.querySelectorAll('[data-sample]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sample = SAMPLE_SCRIPTS.find((x) => x.id === btn.dataset.sample);
+      if (!sample) return;
+      stopPlayback();
+      state.project.scriptText = sample.script;
+      state.project.aspect = sample.aspect;
+      state.project.background = sample.background;
+      state.project.ttsLang = sample.id.includes('-hi') ? 'hi-IN' : 'en-US';
+      $('#script-textarea').value = sample.script;
+      $('#quick-voice-lang').value = state.project.ttsLang;
+      syncCanvasDimensions();
+      generateScenesFromScript();
+      renderFxPanel();
+      showToast(`Loaded "${sample.label}"`);
+    });
+  });
+}
+
+function generateScenesFromScript() {
+  const text = $('#script-textarea').value.trim();
+  if (!text) {
+    showToast('Paste a script first to split into scenes.');
+    return;
+  }
+  stopPlayback();
+  const sentencesPerScene = Number($('#sentences-per-scene').value) || 2;
+  const active = getActiveScene();
+  const scenes = parseScriptToScenes(text, {
+    speed: state.project.ttsSpeed,
+    defaultCharLeft: active?.charLeft || 'classic-man',
+    defaultCharRight: active?.charRight || 'professor',
+    sentencesPerScene,
+  });
+
+  state.project.scriptText = text;
+  state.project.scenes = scenes;
+  state.activeSceneIndex = 0;
+  state.playElapsed = 0;
+  scheduleAutoSave();
+  renderAllPanels();
+  updateTimecodeUI();
+  showToast(`Created ${scenes.length} editable scenes`);
+}
+
+function renderScenesTab() {
+  const scenes = state.project.scenes || [];
+  $('#scenes-count-label').textContent = `Scenes (${scenes.length}) · ${formatTime(getTotalDuration(scenes))}`;
+  const list = $('#scene-list');
+
+  if (scenes.length === 0) {
+    list.innerHTML = `<p class="hint-text">No scenes yet. Paste a script in the Script tab and click "Split into Scenes".</p>`;
+    return;
+  }
+
+  list.innerHTML = scenes
+    .map((sc, idx) => {
+      const isAct = idx === state.activeSceneIndex;
+      const charName = getCharacter(sc.charLeft).name;
+      return `
+        <article class="scene-card ${isAct ? 'active' : ''}" data-scene-idx="${idx}">
+          <div class="scene-card-head">
+            <span class="scene-num">Scene ${idx + 1} · ${Number(sc.duration).toFixed(1)}s</span>
+            <div class="scene-tools">
+              <button type="button" class="btn-icon" data-move-up="${idx}" title="Move Up" ${idx === 0 ? 'disabled' : ''}>${icons.up()}</button>
+              <button type="button" class="btn-icon" data-move-down="${idx}" title="Move Down" ${idx === scenes.length - 1 ? 'disabled' : ''}>${icons.down()}</button>
+              <button type="button" class="btn-icon" data-dup="${idx}" title="Duplicate">${icons.copy()}</button>
+              <button type="button" class="btn-icon" data-del="${idx}" title="Delete">${icons.trash()}</button>
+            </div>
+          </div>
+          <textarea class="scene-text-edit" data-edit-text="${idx}" rows="2">${escapeHtml(sc.text)}</textarea>
+          <div class="scene-controls">
+            <select class="select" style="padding:5px 8px;font-size:12px;" data-edit-pose="${idx}">
+              ${POSES.map((p) => `<option value="${p.id}" ${sc.pose === p.id ? 'selected' : ''}>Pose: ${p.label}</option>`).join('')}
+            </select>
+            <input type="number" class="input" style="padding:5px 7px;font-size:12px;" min="1.5" max="30" step="0.5" value="${sc.duration}" data-edit-dur="${idx}" title="Scene duration in seconds" />
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:var(--text-muted);">
+            <span>${sc.dualMode ? `Dialogue · ${charName} & ${getCharacter(sc.charRight).name}` : charName}</span>
+            <span>${sc.audioSynced ? 'Voice Synced' : 'Auto-Timed'}</span>
+          </div>
+          ${isAct ? `
+            <div class="pose-grid">
+              ${POSES.map((p) => `<button type="button" class="pose-btn ${sc.pose === p.id ? 'active' : ''}" data-quick-pose="${p.id}">${p.short}</button>`).join('')}
+            </div>
+          ` : ''}
+        </article>
+      `;
+    })
+    .join('');
+
+  // Wire scene cards
+  list.querySelectorAll('.scene-card').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('button, input, textarea, select')) return;
+      selectScene(Number(card.dataset.sceneIdx));
+    });
+  });
+  list.querySelectorAll('[data-edit-text]').forEach((el) => {
+    el.addEventListener('input', () => {
+      const i = Number(el.dataset.editText);
+      const sc = state.project.scenes[i];
+      if (!sc) return;
+      sc.text = el.value;
+      sc.duration = estimateSpeechDuration(sc.text, state.project.ttsSpeed);
+      sc.audioSynced = false;
+      if (sc.props?.includes('speech-bubble') && !sc.bubbleText) {
+        sc.bubbleText = createBubbleText(sc.text);
+      }
+      scheduleAutoSave();
+      updateTimecodeUI();
+      renderDesktopTimeline();
+    });
+  });
+  list.querySelectorAll('[data-edit-pose]').forEach((el) => {
+    el.addEventListener('change', () => {
+      const i = Number(el.dataset.editPose);
+      state.project.scenes[i].pose = el.value;
+      scheduleAutoSave();
+      renderScenesTab();
+    });
+  });
+  list.querySelectorAll('[data-quick-pose]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sc = getActiveScene();
+      if (!sc) return;
+      sc.pose = btn.dataset.quickPose;
+      scheduleAutoSave();
+      renderScenesTab();
+    });
+  });
+  list.querySelectorAll('[data-edit-dur]').forEach((el) => {
+    el.addEventListener('change', () => {
+      const i = Number(el.dataset.editDur);
+      const v = Math.max(1.5, Math.min(30, Number(el.value) || 3));
+      state.project.scenes[i].duration = Math.round(v * 10) / 10;
+      state.project.scenes[i].audioSynced = true;
+      el.value = state.project.scenes[i].duration;
+      scheduleAutoSave();
+      updateTimecodeUI();
+      renderDesktopTimeline();
+    });
+  });
+  list.querySelectorAll('[data-move-up]').forEach((btn) => {
+    btn.addEventListener('click', () => moveScene(Number(btn.dataset.moveUp), -1));
+  });
+  list.querySelectorAll('[data-move-down]').forEach((btn) => {
+    btn.addEventListener('click', () => moveScene(Number(btn.dataset.moveDown), 1));
+  });
+  list.querySelectorAll('[data-dup]').forEach((btn) => {
+    btn.addEventListener('click', () => duplicateScene(Number(btn.dataset.dup)));
+  });
+  list.querySelectorAll('[data-del]').forEach((btn) => {
+    btn.addEventListener('click', () => removeScene(Number(btn.dataset.del)));
+  });
+}
+
+function renderDesktopTimeline() {
+  const strip = $('#dt-strip');
+  const scenes = state.project.scenes || [];
+  $('#dt-summary').textContent = `Timeline · ${scenes.length} scene${scenes.length === 1 ? '' : 's'} · ${formatTime(getTotalDuration(scenes))}`;
+  strip.innerHTML = scenes
+    .map(
+      (sc, idx) => `
+      <button type="button" class="dt-card ${idx === state.activeSceneIndex ? 'active' : ''}" data-dt-idx="${idx}">
+        <div class="dt-card-top">
+          <span>#${idx + 1}</span>
+          <span>${Number(sc.duration).toFixed(1)}s</span>
+        </div>
+        <div class="dt-card-text">${escapeHtml(sc.text || 'Empty scene')}</div>
+      </button>
+    `
+    )
+    .join('');
+
+  strip.querySelectorAll('[data-dt-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => selectScene(Number(btn.dataset.dtIdx)));
+  });
+}
+
+function renderCast() {
+  const container = $('#pane-cast');
+  renderCastPanel(
+    container,
+    {
+      project: state.project,
+      activeScene: getActiveScene(),
+      targetSlot: state.targetSlot,
+      charCategory: state.charCategory,
+      charSearch: state.charSearch,
+    },
+    {
+      onToggleDual(checked) {
+        const sc = getActiveScene();
+        if (!sc) return;
+        sc.dualMode = checked;
+        if (!checked) state.targetSlot = 'left';
+        scheduleAutoSave();
+        renderCast();
+        renderScenesTab();
+      },
+      onSwapChars() {
+        const sc = getActiveScene();
+        if (!sc) return;
+        const tmp = sc.charLeft;
+        sc.charLeft = sc.charRight;
+        sc.charRight = tmp;
+        scheduleAutoSave();
+        renderCast();
+      },
+      onSelectSlot(slot) {
+        state.targetSlot = slot;
+        renderCast();
+      },
+      onSetSpeakerSlot(slot) {
+        const sc = getActiveScene();
+        if (!sc) return;
+        sc.activeSlot = slot;
+        sc.speaker = getCharacter(slot === 'left' ? sc.charLeft : sc.charRight).name;
+        scheduleAutoSave();
+        renderCast();
+      },
+      onFilterCategory(cat) {
+        state.charCategory = cat;
+        renderCast();
+      },
+      onSearch(q) {
+        state.charSearch = q;
+        // Re-render only grid without losing input focus
+        renderCast();
+        const input = $('#char-search');
+        if (input) {
+          input.focus();
+          input.setSelectionRange(q.length, q.length);
+        }
+      },
+      onPickCharacter(charId) {
+        const sc = getActiveScene();
+        if (!sc) return;
+        if (sc.dualMode && state.targetSlot === 'right') {
+          sc.charRight = charId;
+        } else {
+          sc.charLeft = charId;
+        }
+        scheduleAutoSave();
+        renderCast();
+        renderScenesTab();
+        showToast(`Selected ${getCharacter(charId).name}`);
+      },
+      onSetInk(color) {
+        state.project.inkColor = color;
+        scheduleAutoSave();
+        renderCast();
+      },
+      onSetStroke(weightId) {
+        state.project.strokeWeight = weightId;
+        scheduleAutoSave();
+        renderCast();
+      },
+    }
+  );
+}
+
+function renderFxPanel() {
+  const sc = getActiveScene();
+  const activeBg = sc?.background || state.project.background || 'whiteboard';
+
+  // Backgrounds
+  const bgGrid = $('#bg-grid');
+  bgGrid.innerHTML = BACKGROUNDS.map(
+    (bg) => `
+      <button type="button" class="bg-card ${activeBg === bg.id ? 'active' : ''}" data-bg="${bg.id}">
+        <span class="bg-swatch" style="background:${bg.swatch}"></span>
+        <span>${bg.name}</span>
+      </button>
+    `
+  ).join('');
+  bgGrid.querySelectorAll('[data-bg]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.project.background = btn.dataset.bg;
+      if (sc) sc.background = null; // keep project background consistent
+      scheduleAutoSave();
+      renderFxPanel();
+      renderCast();
+    });
+  });
+
+  // Camera motion
+  const activeCam = sc?.cameraMotion || 'auto';
+  const camRow = $('#camera-motion-row');
+  camRow.innerHTML = CAMERA_MOTIONS.map(
+    (m) => `<button type="button" class="chip ${activeCam === m.id ? 'active' : ''}" data-cam="${m.id}">${m.label}</button>`
+  ).join('');
+  camRow.querySelectorAll('[data-cam]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!sc) return;
+      sc.cameraMotion = btn.dataset.cam;
+      scheduleAutoSave();
+      renderFxPanel();
+    });
+  });
+
+  // Props
+  const activeProps = new Set(sc?.props || []);
+  const propGrid = $('#prop-grid');
+  propGrid.innerHTML = PROPS.map(
+    (p) => `<button type="button" class="chip ${activeProps.has(p.id) ? 'active' : ''}" data-prop="${p.id}">${p.label}</button>`
+  ).join('');
+  propGrid.querySelectorAll('[data-prop]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!sc) return;
+      const set = new Set(sc.props || []);
+      const pid = btn.dataset.prop;
+      if (set.has(pid)) set.delete(pid);
+      else set.add(pid);
+      sc.props = [...set];
+      if (pid === 'speech-bubble' && set.has(pid) && !sc.bubbleText) {
+        sc.bubbleText = createBubbleText(sc.text);
+      }
+      scheduleAutoSave();
+      renderFxPanel();
+    });
+  });
+
+  const bubbleWrap = $('#bubble-text-wrap');
+  const showBubbleInput = activeProps.has('speech-bubble');
+  bubbleWrap.classList.toggle('hidden', !showBubbleInput);
+  if (showBubbleInput) {
+    $('#bubble-text-input').value = sc?.bubbleText || '';
+  }
+
+  // Captions
+  $('#toggle-captions').checked = Boolean(state.project.showCaptions);
+  const capRow = $('#caption-style-row');
+  capRow.innerHTML = CAPTION_STYLES.map(
+    (cs) => `<button type="button" class="chip ${state.project.captionStyle === cs.id ? 'active' : ''}" data-cap-style="${cs.id}">${cs.label}</button>`
+  ).join('');
+  capRow.querySelectorAll('[data-cap-style]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.project.captionStyle = btn.dataset.capStyle;
+      scheduleAutoSave();
+      renderFxPanel();
+    });
+  });
+
+  // Music tracks
+  const musicSel = $('#music-track-select');
+  musicSel.innerHTML = MUSIC_TRACKS.map(
+    (t) => `<option value="${t.id}" ${state.project.musicTrack === t.id ? 'selected' : ''}>${t.label}${t.id === 'custom' && audioEngine.customFileName ? ` (${audioEngine.customFileName})` : ''}</option>`
+  ).join('');
+  $('#music-volume').value = state.project.musicVolume;
+  $('#music-volume-val').textContent = `${Math.round(state.project.musicVolume * 100)}%`;
+  $('#btn-mute-bgm').innerHTML = state.project.musicMuted ? icons.mute() : icons.volume();
+}
+
+function renderAllPanels() {
+  $('#project-title-input').value = state.project.title || '';
+  $('#script-textarea').value = state.project.scriptText || '';
+  $('#quick-voice-lang').value = state.project.ttsLang || 'en-US';
+  $('#quick-speed').value = state.project.ttsSpeed || 1.0;
+  $('#quick-speed-val').textContent = `${Number(state.project.ttsSpeed || 1.0).toFixed(2).replace(/\.00$/, '.0')}x`;
+  $('#quick-pitch').value = state.project.ttsPitch || 1.0;
+  $('#quick-pitch-val').textContent = `${Number(state.project.ttsPitch || 1.0).toFixed(1)}`;
+  updateScriptMetrics();
+  renderScenesTab();
+  renderDesktopTimeline();
+  renderCast();
+  renderFxPanel();
+  updateTimecodeUI();
+}
+
+function selectScene(index) {
+  const scenes = state.project.scenes || [];
+  if (scenes.length === 0) return;
+  state.activeSceneIndex = Math.max(0, Math.min(scenes.length - 1, index));
+  state.playElapsed = 0;
+  if (state.isPlaying) {
+    speakCurrentSceneIfPlaying();
+  }
+  renderScenesTab();
+  renderDesktopTimeline();
+  renderCast();
+  renderFxPanel();
+  updateTimecodeUI();
+}
+
+function addScene() {
+  const active = getActiveScene();
+  const newScene = {
+    id: `scene_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+    text: 'Here is a new key point to share with your viewers.',
+    speaker: '',
+    duration: 4.0,
+    pose: 'explaining',
+    poseRight: 'thinking',
+    charLeft: active?.charLeft || 'classic-man',
+    charRight: active?.charRight || 'professor',
+    dualMode: Boolean(active?.dualMode),
+    activeSlot: 'left',
+    background: null,
+    cameraMotion: 'zoom-in',
+    props: [],
+    bubbleText: '',
+    lang: state.project.ttsLang || 'en-US',
+    audioSynced: false,
+  };
+  const insertAt = state.project.scenes.length > 0 ? state.activeSceneIndex + 1 : 0;
+  state.project.scenes.splice(insertAt, 0, newScene);
+  state.activeSceneIndex = insertAt;
+  state.playElapsed = 0;
+  scheduleAutoSave();
+  renderAllPanels();
+}
+
+function duplicateScene(idx) {
+  const src = state.project.scenes[idx];
+  if (!src) return;
+  const copy = JSON.parse(JSON.stringify(src));
+  copy.id = `scene_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+  state.project.scenes.splice(idx + 1, 0, copy);
+  state.activeSceneIndex = idx + 1;
+  scheduleAutoSave();
+  renderAllPanels();
+}
+
+function removeScene(idx) {
+  if (state.project.scenes.length <= 1) {
+    showToast('Keep at least 1 scene in your timeline.');
+    return;
+  }
+  state.project.scenes.splice(idx, 1);
+  state.activeSceneIndex = Math.max(0, Math.min(state.activeSceneIndex, state.project.scenes.length - 1));
+  state.playElapsed = 0;
+  scheduleAutoSave();
+  renderAllPanels();
+}
+
+function moveScene(idx, delta) {
+  const target = idx + delta;
+  const arr = state.project.scenes;
+  if (target < 0 || target >= arr.length) return;
+  const [item] = arr.splice(idx, 1);
+  arr.splice(target, 0, item);
+  state.activeSceneIndex = target;
+  scheduleAutoSave();
+  renderAllPanels();
+}
+
+function getCumulativeBefore(idx) {
+  return (state.project.scenes || [])
+    .slice(0, idx)
+    .reduce((sum, sc) => sum + (Number(sc.duration) || 3), 0);
+}
+
+function updateTimecodeUI() {
+  const scenes = state.project.scenes || [];
+  const total = getTotalDuration(scenes);
+  const current = Math.min(total, getCumulativeBefore(state.activeSceneIndex) + state.playElapsed);
+  $('#tc-current').textContent = formatTime(current);
+  $('#tc-total').textContent = formatTime(total);
+  $('#scrub-fill').style.width = `${total > 0 ? Math.min(100, (current / total) * 100) : 0}%`;
+  $('#stage-badge').textContent = scenes.length > 0 ? `Scene ${state.activeSceneIndex + 1} / ${scenes.length}` : 'Empty Stage';
+}
+
+function speakCurrentSceneIfPlaying() {
+  const sc = getActiveScene();
+  if (!sc || !sc.text) return;
+  ttsService.speak(sc.text, {
+    lang: sc.lang || state.project.ttsLang || 'en-US',
+    voiceName: state.project.ttsVoiceName,
+    speed: state.project.ttsSpeed,
+    pitch: state.project.ttsPitch,
+    onStart: () => {
+      state.speakingNow = true;
+    },
+    onEnd: (actualDur) => {
+      state.speakingNow = false;
+      // Sync scene duration subtly when voice finishes
+      if (actualDur && actualDur >= 1.5 && actualDur <= 24) {
+        sc.duration = Math.max(Number(sc.duration) || 2.5, actualDur);
+        sc.audioSynced = true;
+        scheduleAutoSave();
+        updateTimecodeUI();
+      }
+    },
+  });
+}
+
+function startPlayback() {
+  if ((state.project.scenes || []).length === 0) {
+    showToast('Add a scene first.');
+    return;
+  }
+  state.isPlaying = true;
+  $('#btn-play-pause').innerHTML = icons.pause();
+  audioEngine.setVolume(state.project.musicVolume);
+  audioEngine.setMuted(state.project.musicMuted);
+  if (state.project.musicTrack && state.project.musicTrack !== 'none') {
+    audioEngine.start(state.project.musicTrack);
+  }
+  speakCurrentSceneIfPlaying();
+}
+
+function stopPlayback() {
+  state.isPlaying = false;
+  state.speakingNow = false;
+  $('#btn-play-pause').innerHTML = icons.play();
+  ttsService.stop();
+  audioEngine.stop();
+}
+
+function togglePlayback() {
+  if (state.isPlaying) {
+    stopPlayback();
+  } else {
+    // Restart from scene 1 if at end
+    const sc = getActiveScene();
+    if (sc && state.activeSceneIndex === state.project.scenes.length - 1 && state.playElapsed >= sc.duration - 0.1) {
+      state.activeSceneIndex = 0;
+      state.playElapsed = 0;
+    }
+    startPlayback();
+  }
+}
+
+function startRenderLoop() {
+  state.lastRafTime = performance.now();
+
+  const frame = (now) => {
+    const dt = Math.min(0.1, Math.max(0, (now - state.lastRafTime) / 1000));
+    state.lastRafTime = now;
+    state.globalClock += dt;
+
+    const scenes = state.project.scenes || [];
+    const sc = getActiveScene();
+
+    if (state.isPlaying && sc) {
+      state.playElapsed += dt;
+      if (state.playElapsed >= (Number(sc.duration) || 3)) {
+        if (state.activeSceneIndex < scenes.length - 1) {
+          state.activeSceneIndex += 1;
+          state.playElapsed = 0;
+          renderScenesTab();
+          renderDesktopTimeline();
+          renderCast();
+          renderFxPanel();
+          speakCurrentSceneIfPlaying();
+        } else {
+          state.playElapsed = sc.duration;
+          stopPlayback();
+        }
+      }
+      updateTimecodeUI();
+    }
+
+    const watermarkVisible = !(window.AdHooks && window.AdHooks.isWatermarkRemoved());
+    renderSceneFrame(stageCtx, stageCanvas.width, stageCanvas.height, state.project, sc, {
+      sceneTime: state.isPlaying ? state.playElapsed : state.globalClock % Math.max(2, Number(sc?.duration) || 4),
+      globalTime: state.globalClock,
+      sceneIndex: state.activeSceneIndex,
+      speaking: state.isPlaying || state.speakingNow,
+      showWatermark: watermarkVisible,
+    });
+
+    requestAnimationFrame(frame);
+  };
+
+  requestAnimationFrame(frame);
+}
+
+// Modals
+function openModal(id) {
+  const el = $(`#${id}`);
+  if (!el) return;
+  el.classList.add('open');
+  el.setAttribute('aria-hidden', 'false');
+}
+
+function closeModal(id) {
+  const el = $(`#${id}`);
+  if (!el) return;
+  el.classList.remove('open');
+  el.setAttribute('aria-hidden', 'true');
+}
+
+function populateVoiceSelect() {
+  const voices = ttsService.getSortedVoices();
+  const sel = $('#settings-voice-select');
+  if (!sel) return;
+  if (voices.length === 0) {
+    sel.innerHTML = `<option value="">System Default (Auto Hindi / English)</option>`;
+    return;
+  }
+  sel.innerHTML =
+    `<option value="">Auto Select Best Match</option>` +
+    voices
+      .map(
+        (v) =>
+          `<option value="${escapeAttr(v.name)}" ${state.project.ttsVoiceName === v.name ? 'selected' : ''}>${escapeHtml(v.name)} (${v.lang})</option>`
+      )
+      .join('');
+}
+
+function syncSettingsModal() {
+  const s = getSettings();
+  $('#settings-tts-provider').value = s.ttsProvider;
+  $('#settings-el-key').value = s.elevenLabsApiKey || '';
+  $('#settings-el-voice').value = s.elevenLabsVoiceId || '21m00Tcm4TlvDq8ikWAM';
+  $('#settings-oa-key').value = s.openAiApiKey || '';
+  $('#settings-oa-voice').value = s.openAiVoice || 'alloy';
+  $('#settings-speed').value = state.project.ttsSpeed || 1.0;
+  $('#settings-speed-val').textContent = `${Number(state.project.ttsSpeed || 1.0).toFixed(2).replace(/\.00$/, '.0')}x`;
+  $('#settings-pitch').value = state.project.ttsPitch || 1.0;
+  $('#settings-pitch-val').textContent = `${Number(state.project.ttsPitch || 1.0).toFixed(1)}`;
+  populateVoiceSelect();
+}
+
+async function renderProjectsModal() {
+  const list = await listProjects();
+  const box = $('#project-list');
+  if (list.length === 0) {
+    box.innerHTML = `<p class="hint-text">No saved projects yet.</p>`;
+    return;
+  }
+  box.innerHTML = list
+    .map(
+      (p) => `
+      <div class="project-item ${p.id === state.project.id ? 'active' : ''}">
+        <div class="project-item-info">
+          <strong>${escapeHtml(p.title || 'Untitled')}</strong>
+          <small>${p.aspect || '16:9'} · ${(p.scenes || []).length} scenes · ${formatTime(getTotalDuration(p.scenes))}</small>
+        </div>
+        <div style="display:flex;gap:5px;">
+          <button type="button" class="btn btn-secondary btn-sm" data-open-proj="${p.id}">Open</button>
+          <button type="button" class="btn-icon" data-del-proj="${p.id}" title="Delete">${icons.trash()}</button>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+
+  box.querySelectorAll('[data-open-proj]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const target = list.find((x) => x.id === btn.dataset.openProj);
+      if (!target) return;
+      stopPlayback();
+      state.project = target;
+      state.activeSceneIndex = 0;
+      state.playElapsed = 0;
+      syncCanvasDimensions();
+      renderAllPanels();
+      closeModal('modal-projects');
+      showToast(`Opened "${target.title}"`);
+    });
+  });
+
+  box.querySelectorAll('[data-del-proj]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.delProj;
+      await deleteProject(id);
+      if (id === state.project.id) {
+        state.project = createDefaultProject('16:9');
+        state.project.scenes = parseScriptToScenes(state.project.scriptText, { speed: 1.0 });
+        await saveProject(state.project);
+        syncCanvasDimensions();
+        renderAllPanels();
+      }
+      renderProjectsModal();
+      showToast('Project deleted');
+    });
+  });
+}
+
+function updateExportModalLabels() {
+  const res720 = getExportResolution(state.project.aspect, '720p');
+  const res1080 = getExportResolution(state.project.aspect, '1080p');
+  const u1080 = window.AdHooks?.is1080pUnlocked();
+  const wmOff = window.AdHooks?.isWatermarkRemoved();
+
+  $('#q-720p-res').textContent = `${res720.width}×${res720.height} · Free`;
+  $('#q-1080p-res').textContent = `${res1080.width}×${res1080.height} · ${u1080 ? 'Unlocked ✓' : 'Watch Ad'}`;
+  $('#ad-1080p-status').textContent = u1080 ? 'Unlocked for this session!' : 'Locked — watch a short ad to unlock';
+  $('#btn-ad-1080p').textContent = u1080 ? 'Unlocked' : 'Watch Ad';
+  $('#btn-ad-1080p').disabled = Boolean(u1080);
+
+  $('#ad-wm-status').textContent = wmOff ? 'Watermark removed for this session!' : 'Active on free exports';
+  $('#btn-ad-watermark').textContent = wmOff ? 'Removed' : 'Watch Ad';
+  $('#btn-ad-watermark').disabled = Boolean(wmOff);
+
+  $('#q-720p').classList.toggle('active', state.exportQuality === '720p');
+  $('#q-1080p').classList.toggle('active', state.exportQuality === '1080p');
+}
+
+function bindEvents() {
+  // Aspect ratio
+  $$('[data-aspect]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.project.aspect = btn.dataset.aspect;
+      syncCanvasDimensions();
+      scheduleAutoSave();
+    });
+  });
+
+  // Tabs
+  $$('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      state.activeTab = tab;
+      $$('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      $$('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${tab}`));
+      if (tab === 'cast') renderCast();
+      if (tab === 'scenes') renderScenesTab();
+      if (tab === 'fx') renderFxPanel();
+    });
+  });
+
+  // Transport
+  $('#btn-play-pause').addEventListener('click', togglePlayback);
+  $('#btn-prev-scene').addEventListener('click', () => selectScene(state.activeSceneIndex - 1));
+  $('#btn-next-scene').addEventListener('click', () => selectScene(state.activeSceneIndex + 1));
+
+  $('#btn-preview-voice').addEventListener('click', async () => {
+    const sc = getActiveScene();
+    if (!sc) return;
+    if (ttsService.speaking) {
+      ttsService.stop();
+      state.speakingNow = false;
+      return;
+    }
+    showToast('Speaking & syncing scene duration...');
+    const res = await ttsService.speak(sc.text, {
+      lang: sc.lang || state.project.ttsLang,
+      voiceName: state.project.ttsVoiceName,
+      speed: state.project.ttsSpeed,
+      pitch: state.project.ttsPitch,
+      onStart: () => (state.speakingNow = true),
+      onEnd: () => (state.speakingNow = false),
+    });
+    if (res?.duration) {
+      sc.duration = res.duration;
+      sc.audioSynced = true;
+      scheduleAutoSave();
+      renderScenesTab();
+      renderDesktopTimeline();
+      updateTimecodeUI();
+      showToast(`Synced to ${res.duration.toFixed(1)}s (${res.provider})`);
+    }
+  });
+
+  $('#btn-mute-bgm').addEventListener('click', () => {
+    state.project.musicMuted = !state.project.musicMuted;
+    audioEngine.setMuted(state.project.musicMuted);
+    $('#btn-mute-bgm').innerHTML = state.project.musicMuted ? icons.mute() : icons.volume();
+    scheduleAutoSave();
+  });
+
+  // Scrub bar click
+  $('#scrub-track').addEventListener('click', (e) => {
+    const scenes = state.project.scenes || [];
+    const total = getTotalDuration(scenes);
+    if (total <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const targetSec = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * total;
+    let acc = 0;
+    for (let i = 0; i < scenes.length; i++) {
+      const dur = Number(scenes[i].duration) || 3;
+      if (targetSec <= acc + dur || i === scenes.length - 1) {
+        state.activeSceneIndex = i;
+        state.playElapsed = Math.max(0, targetSec - acc);
+        break;
+      }
+      acc += dur;
+    }
+    renderScenesTab();
+    renderDesktopTimeline();
+    updateTimecodeUI();
+  });
+
+  // Project title & script
+  $('#project-title-input').addEventListener('input', (e) => {
+    state.project.title = e.target.value;
+    scheduleAutoSave();
+  });
+
+  $('#script-textarea').addEventListener('input', (e) => {
+    state.project.scriptText = e.target.value;
+    updateScriptMetrics();
+    scheduleAutoSave();
+  });
+
+  $('#btn-generate-scenes').addEventListener('click', generateScenesFromScript);
+  $('#btn-sync-all').addEventListener('click', () => {
+    state.project.scenes.forEach((sc) => {
+      sc.duration = estimateSpeechDuration(sc.text, state.project.ttsSpeed);
+      sc.pose = sc.pose || detectPose(sc.text);
+      sc.audioSynced = true;
+    });
+    scheduleAutoSave();
+    renderScenesTab();
+    renderDesktopTimeline();
+    updateTimecodeUI();
+    showToast(`Synced ${state.project.scenes.length} scene durations to ${state.project.ttsSpeed}x speed`);
+  });
+
+  // Quick voice controls
+  $('#quick-voice-lang').addEventListener('change', (e) => {
+    state.project.ttsLang = e.target.value;
+    scheduleAutoSave();
+  });
+  $('#quick-speed').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    state.project.ttsSpeed = v;
+    $('#quick-speed-val').textContent = `${v.toFixed(2).replace(/\.00$/, '.0')}x`;
+    updateScriptMetrics();
+    scheduleAutoSave();
+  });
+  $('#quick-pitch').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    state.project.ttsPitch = v;
+    $('#quick-pitch-val').textContent = v.toFixed(1);
+    scheduleAutoSave();
+  });
+
+  // Add scenes
+  $('#btn-add-scene').addEventListener('click', addScene);
+  $('#btn-dt-add').addEventListener('click', addScene);
+
+  // FX controls
+  $('#bubble-text-input').addEventListener('input', (e) => {
+    const sc = getActiveScene();
+    if (!sc) return;
+    sc.bubbleText = e.target.value;
+    scheduleAutoSave();
+  });
+  $('#toggle-captions').addEventListener('change', (e) => {
+    state.project.showCaptions = e.target.checked;
+    scheduleAutoSave();
+  });
+  $('#music-track-select').addEventListener('change', (e) => {
+    state.project.musicTrack = e.target.value;
+    audioEngine.setTrack(e.target.value);
+    scheduleAutoSave();
+  });
+  $('#music-volume').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    state.project.musicVolume = v;
+    audioEngine.setVolume(v);
+    $('#music-volume-val').textContent = `${Math.round(v * 100)}%`;
+    scheduleAutoSave();
+  });
+  $('#music-file-input').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      await audioEngine.loadCustomFile(file);
+      state.project.musicTrack = 'custom';
+      $('#upload-music-label').textContent = file.name.slice(0, 26);
+      renderFxPanel();
+      scheduleAutoSave();
+      showToast(`Loaded audio: ${file.name}`);
+    } catch {
+      showToast('Could not decode audio file.');
+    }
+  });
+
+  // Header modals
+  $('#btn-settings').addEventListener('click', () => {
+    syncSettingsModal();
+    openModal('modal-settings');
+  });
+  $('#btn-projects').addEventListener('click', () => {
+    renderProjectsModal();
+    openModal('modal-projects');
+  });
+  $('#btn-open-export').addEventListener('click', () => {
+    stopPlayback();
+    updateExportModalLabels();
+    openModal('modal-export');
+  });
+
+  $$('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+  });
+  $$('.modal-backdrop').forEach((bd) => {
+    bd.addEventListener('click', (e) => {
+      if (e.target === bd) closeModal(bd.id);
+    });
+  });
+
+  // Settings save & test
+  $('#settings-speed').addEventListener('input', (e) => {
+    $('#settings-speed-val').textContent = `${Number(e.target.value).toFixed(2).replace(/\.00$/, '.0')}x`;
+  });
+  $('#settings-pitch').addEventListener('input', (e) => {
+    $('#settings-pitch-val').textContent = Number(e.target.value).toFixed(1);
+  });
+  $('#btn-save-settings').addEventListener('click', () => {
+    saveSettings({
+      ttsProvider: $('#settings-tts-provider').value,
+      elevenLabsApiKey: $('#settings-el-key').value.trim(),
+      elevenLabsVoiceId: $('#settings-el-voice').value.trim() || '21m00Tcm4TlvDq8ikWAM',
+      openAiApiKey: $('#settings-oa-key').value.trim(),
+      openAiVoice: $('#settings-oa-voice').value,
+    });
+    state.project.ttsVoiceName = $('#settings-voice-select').value;
+    state.project.ttsSpeed = Number($('#settings-speed').value);
+    state.project.ttsPitch = Number($('#settings-pitch').value);
+    scheduleAutoSave();
+    renderAllPanels();
+    closeModal('modal-settings');
+    showToast('Voice & API settings saved');
+  });
+  $('#btn-test-voice').addEventListener('click', () => {
+    const lang = state.project.ttsLang || 'en-US';
+    const sample = lang.startsWith('hi')
+      ? 'नमस्ते! स्टिकस्टूडियो प्रो में आपका स्वागत है।'
+      : 'Welcome to StickStudio Pro! Your voiceover sounds crisp and ready.';
+    ttsService.speak(sample, {
+      lang,
+      voiceName: $('#settings-voice-select').value,
+      speed: Number($('#settings-speed').value),
+      pitch: Number($('#settings-pitch').value),
+    });
+  });
+
+  // Projects actions
+  $('#btn-new-project').addEventListener('click', async () => {
+    stopPlayback();
+    state.project = createDefaultProject(state.project.aspect);
+    state.project.scenes = parseScriptToScenes(state.project.scriptText, { speed: 1.0 });
+    state.activeSceneIndex = 0;
+    state.playElapsed = 0;
+    await saveProject(state.project);
+    renderAllPanels();
+    closeModal('modal-projects');
+    showToast('New project created');
+  });
+  $('#btn-backup-json').addEventListener('click', () => {
+    exportProjectJson(state.project);
+    showToast('Exported project JSON');
+  });
+  $('#import-json-input').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || !Array.isArray(parsed.scenes)) throw new Error('Invalid project file');
+      parsed.id = `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      state.project = parsed;
+      state.activeSceneIndex = 0;
+      await saveProject(state.project);
+      syncCanvasDimensions();
+      renderAllPanels();
+      closeModal('modal-projects');
+      showToast('Imported project successfully');
+    } catch {
+      showToast('Invalid StickStudio JSON file.');
+    }
+  });
+
+  // Export & AdHooks
+  $('#q-720p').addEventListener('click', () => {
+    state.exportQuality = '720p';
+    updateExportModalLabels();
+  });
+  $('#q-1080p').addEventListener('click', async () => {
+    if (!window.AdHooks.is1080pUnlocked()) {
+      const ok = await window.AdHooks.watchAdToExport1080p();
+      if (!ok) return;
+    }
+    state.exportQuality = '1080p';
+    updateExportModalLabels();
+  });
+  $('#btn-ad-1080p').addEventListener('click', async () => {
+    const ok = await window.AdHooks.watchAdToExport1080p();
+    if (ok) {
+      state.exportQuality = '1080p';
+      updateExportModalLabels();
+      showToast('1080p Full HD unlocked!');
+    }
+  });
+  $('#btn-ad-watermark').addEventListener('click', async () => {
+    const ok = await window.AdHooks.watchAdToRemoveWatermark();
+    if (ok) {
+      updateExportModalLabels();
+      showToast('Watermark removed!');
+    }
+  });
+
+  $('#btn-start-export').addEventListener('click', async () => {
+    if (state.exportQuality === '1080p' && !window.AdHooks.is1080pUnlocked()) {
+      const ok = await window.AdHooks.watchAdToExport1080p();
+      if (!ok) return;
+    }
+
+    const box = $('#export-progress-box');
+    const startBtn = $('#btn-start-export');
+    const cancelBtn = $('#btn-cancel-export');
+    box.classList.remove('hidden');
+    startBtn.disabled = true;
+    cancelBtn.classList.remove('hidden');
+
+    state.exportAbort = new AbortController();
+
+    try {
+      const result = await exportProjectVideo(state.project, {
+        quality: state.exportQuality,
+        fps: 30,
+        showWatermark: !window.AdHooks.isWatermarkRemoved(),
+        signal: state.exportAbort.signal,
+        onProgress: (p) => {
+          $('#export-progress-fill').style.width = `${p.percent}%`;
+          $('#export-percent-text').textContent = `${p.percent}%`;
+          $('#export-scene-text').textContent = `Scene ${p.sceneIndex} / ${p.totalScenes}`;
+          $('#export-eta-text').textContent = `ETA ${p.eta}s`;
+          $('#export-status-text').textContent = p.percent >= 100 ? 'Finalizing file...' : 'Rendering video...';
+        },
+      });
+      triggerDownload(result.blob, result.filename);
+      await window.AdHooks.showInterstitial('export_complete');
+      showToast(`Exported ${result.filename}`);
+      $('#export-status-text').textContent = 'Export complete!';
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        $('#export-status-text').textContent = 'Export canceled';
+        showToast('Export canceled');
+      } else {
+        $('#export-status-text').textContent = 'Export failed';
+        showToast(err?.message || 'Export failed');
+      }
+    } finally {
+      startBtn.disabled = false;
+      cancelBtn.classList.add('hidden');
+      state.exportAbort = null;
+    }
+  });
+
+  $('#btn-cancel-export').addEventListener('click', () => {
+    state.exportAbort?.abort();
+  });
+
+  // Spacebar shortcut (when not typing)
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      e.preventDefault();
+      togglePlayback();
+    }
+  });
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeAttr(str) {
+  return escapeHtml(str).replace(/"/g, '&quot;');
+}
+
+async function init() {
+  stageCanvas = $('#stage-canvas');
+  stageCtx = stageCanvas.getContext('2d');
+
+  renderStaticIcons();
+  renderSampleScripts();
+  initAdHooks(() => updateExportModalLabels());
+  ttsService.onVoicesChange(() => populateVoiceSelect());
+
+  const saved = await loadLastProject();
+  if (saved && Array.isArray(saved.scenes) && saved.scenes.length > 0) {
+    state.project = saved;
+  } else {
+    state.project = createDefaultProject('16:9');
+    state.project.scenes = parseScriptToScenes(state.project.scriptText, { speed: 1.0 });
+    await saveProject(state.project);
+  }
+
+  syncCanvasDimensions();
+  renderAllPanels();
+  bindEvents();
+  startRenderLoop();
+}
+
+init();

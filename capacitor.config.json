@@ -1,0 +1,18 @@
+{
+  "appId": "com.stickstudiopro.app",
+  "appName": "StickStudio Pro",
+  "webDir": "www",
+  "backgroundColor": "#111317",
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 900,
+      "backgroundColor": "#111317",
+      "showSpinner": false
+    }
+  }
+}
