@@ -112,11 +112,11 @@ export function renderCastPanel(container, state, callbacks) {
     </div>
   `;
 
-  // Render live Canvas thumbnails
-  container.querySelectorAll('canvas[data-char-id]').forEach((cvs) => {
-    renderCharacterThumbnail(cvs, cvs.dataset.charId, true, project.inkColor);
+  // Render bright crisp cartoon Character Picker thumbnails
+  container.querySelectorAll('canvas.char-thumb').forEach((cvs) => {
+    renderCharacterThumbnail(cvs, cvs.dataset.charId, false, project.inkColor);
   });
-  // Keep slot previews matching scene background tone
+  // Keep slot previews matching active scene background tone
   container.querySelectorAll('canvas.slot-thumb').forEach((cvs) => {
     renderCharacterThumbnail(cvs, cvs.dataset.charId, bgMeta.isDark, project.inkColor);
   });

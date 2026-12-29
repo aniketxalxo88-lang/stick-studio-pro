@@ -1,13 +1,14 @@
 // Master Scene Compositor for 16:9 YouTube Long & 9:16 Shorts
 
 import { BACKGROUNDS, STROKE_WEIGHTS } from '../data/presets.js';
-import { drawBackground } from './backgrounds.js';
+import { drawBackground, normalizeBgId } from './backgrounds.js';
 import { drawStickman } from './stickmanRig.js';
 import { drawProps } from './props.js';
 import { drawCaptions } from './captions.js';
 
 export function getBgMeta(bgId) {
-  return BACKGROUNDS.find((b) => b.id === bgId) || BACKGROUNDS[0];
+  const norm = normalizeBgId(bgId);
+  return BACKGROUNDS.find((b) => b.id === norm) || BACKGROUNDS[0];
 }
 
 export function getStrokeMultiplier(weightId) {
@@ -50,7 +51,7 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
 
   const duration = Math.max(0.5, Number(scene?.duration) || 3);
   const progress = Math.max(0, Math.min(1, sceneTime / duration));
-  const bgId = scene?.background || project.background || 'whiteboard';
+  const bgId = normalizeBgId(scene?.background || project.background || 'cozy-cafe');
   const bgMeta = getBgMeta(bgId);
   const strokeMult = getStrokeMultiplier(project.strokeWeight);
   const isPortrait = h > w;
@@ -68,14 +69,14 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
   ctx.scale(cam.scale, cam.scale);
   ctx.translate(-w / 2, -h / 2);
 
-  // 1. Background
+  // 1. Rich Cartoon Background
   drawBackground(ctx, w, h, bgId, globalTime);
 
   if (scene) {
-    // 2. Props (drawn slightly behind characters so characters stay crisp in front)
+    // 2. Storytime Props
     drawProps(ctx, w, h, scene, sceneTime, progress, bgMeta.isDark);
 
-    // 3. Stickman character(s)
+    // 3. Cartoon Stickman Character(s)
     const floorY = isPortrait ? h * 0.725 : h * 0.78;
     const charHeight = isPortrait ? h * 0.34 : h * 0.56;
     const dual = Boolean(scene.dualMode);
@@ -85,7 +86,6 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
       const leftX = isPortrait ? w * 0.29 : w * 0.31;
       const rightX = isPortrait ? w * 0.71 : w * 0.69;
 
-      // Subtle walk travel drift if character is walking/running
       const driftL =
         scene.pose === 'walking' || scene.pose === 'running'
           ? Math.sin(sceneTime * 1.4) * w * 0.03
@@ -100,8 +100,9 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
         charId: scene.charLeft || 'classic-man',
         x: leftX + driftL,
         y: floorY,
-        height: charHeight * (isPortrait ? 0.94 : 0.95),
+        height: charHeight * 0.96,
         pose: activeSlot === 'left' ? scene.pose || 'explaining' : scene.pose === 'happy' ? 'happy' : 'thinking',
+        expression: activeSlot === 'left' ? scene.expression || 'auto' : 'auto',
         time: globalTime,
         facing: 1,
         inkOverride: project.inkColor,
@@ -117,8 +118,9 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
         charId: scene.charRight || 'professor',
         x: rightX + driftR,
         y: floorY,
-        height: charHeight * (isPortrait ? 0.94 : 0.95),
+        height: charHeight * 0.96,
         pose: activeSlot === 'right' ? scene.pose || 'explaining' : scene.poseRight || 'thinking',
+        expression: activeSlot === 'right' ? scene.expression || 'auto' : 'auto',
         time: globalTime + 0.6,
         facing: -1,
         inkOverride: project.inkColor,
@@ -140,6 +142,7 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
         y: floorY,
         height: charHeight,
         pose: scene.pose || 'explaining',
+        expression: scene.expression || 'auto',
         time: globalTime,
         facing: 1,
         inkOverride: project.inkColor,
@@ -150,13 +153,13 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
       });
     }
   } else {
-    // Empty stage preview welcome pose
     drawStickman(ctx, {
       charId: 'classic-man',
       x: w * 0.5,
       y: h * 0.78,
-      height: isPortrait ? h * 0.36 : h * 0.56,
+      height: isPortrait ? h * 0.34 : h * 0.56,
       pose: 'explaining',
+      expression: 'laughing',
       time: globalTime,
       facing: 1,
       inkOverride: project.inkColor,
@@ -210,20 +213,19 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
 /**
  * Draws a clean miniature character preview onto a square canvas for the Character Picker grid.
  */
-export function renderCharacterThumbnail(canvas, charId, bgIsDark = true, inkOverride = 'auto') {
+export function renderCharacterThumbnail(canvas, charId, bgIsDark = false, inkOverride = 'auto') {
   const ctx = canvas.getContext('2d');
   const w = canvas.width;
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // Clean subtle card backdrop
   const grad = ctx.createRadialGradient(w * 0.5, h * 0.35, 4, w * 0.5, h * 0.5, w * 0.8);
   if (bgIsDark) {
-    grad.addColorStop(0, '#252A34');
-    grad.addColorStop(1, '#181B21');
+    grad.addColorStop(0, '#3B2C5A');
+    grad.addColorStop(1, '#201A36');
   } else {
-    grad.addColorStop(0, '#FFFFFF');
-    grad.addColorStop(1, '#E9EEF4');
+    grad.addColorStop(0, '#FFFDF9');
+    grad.addColorStop(1, '#EAEFF6');
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
@@ -234,6 +236,7 @@ export function renderCharacterThumbnail(canvas, charId, bgIsDark = true, inkOve
     y: h * 0.9,
     height: h * 0.72,
     pose: 'explaining',
+    expression: 'auto',
     time: 0.4,
     facing: 1,
     inkOverride,

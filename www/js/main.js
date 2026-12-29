@@ -9,7 +9,7 @@ import {
   SAMPLE_SCRIPTS,
   createDefaultProject,
 } from './data/presets.js';
-import { POSES, getCharacter } from './data/characters.js';
+import { POSES, EXPRESSIONS, getCharacter } from './data/characters.js';
 import {
   parseScriptToScenes,
   countWords,
@@ -20,6 +20,7 @@ import {
   createBubbleText,
 } from './services/scriptParser.js';
 import { renderSceneFrame } from './engine/renderer.js';
+import { normalizeBgId } from './engine/backgrounds.js';
 import { audioEngine } from './engine/audioEngine.js';
 import { ttsService } from './services/ttsService.js';
 import {
@@ -226,6 +227,12 @@ function renderScenesTab() {
             <div class="pose-grid">
               ${POSES.map((p) => `<button type="button" class="pose-btn ${sc.pose === p.id ? 'active' : ''}" data-quick-pose="${p.id}">${p.short}</button>`).join('')}
             </div>
+            <div style="margin-top:8px;">
+              <span class="field-label" style="margin-bottom:4px;">Expression / Mouth</span>
+              <div class="chip-scroll">
+                ${EXPRESSIONS.map((ex) => `<button type="button" class="chip ${(sc.expression || 'auto') === ex.id ? 'active' : ''}" data-quick-expr="${ex.id}">${ex.label}</button>`).join('')}
+              </div>
+            </div>
           ` : ''}
         </article>
       `;
@@ -268,6 +275,15 @@ function renderScenesTab() {
       const sc = getActiveScene();
       if (!sc) return;
       sc.pose = btn.dataset.quickPose;
+      scheduleAutoSave();
+      renderScenesTab();
+    });
+  });
+  list.querySelectorAll('[data-quick-expr]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sc = getActiveScene();
+      if (!sc) return;
+      sc.expression = btn.dataset.quickExpr;
       scheduleAutoSave();
       renderScenesTab();
     });
@@ -406,7 +422,7 @@ function renderCast() {
 
 function renderFxPanel() {
   const sc = getActiveScene();
-  const activeBg = sc?.background || state.project.background || 'whiteboard';
+  const activeBg = normalizeBgId(sc?.background || state.project.background || 'cozy-cafe');
 
   // Backgrounds
   const bgGrid = $('#bg-grid');

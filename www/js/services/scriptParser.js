@@ -4,7 +4,7 @@ const DEVANAGARI_RE = /[\u0900-\u097F]/;
 
 const SPEAKER_CHAR_MAP = [
   { match: /professor|teacher|sir|guru|mentor|प्रोफेसर|शिक्षक/i, id: 'professor' },
-  { match: /student|learner|kid|boy|छात्र|विद्यार्थी/i, id: 'student' },
+  { match: /student|learner|boy|छात्र|विद्यार्थी/i, id: 'student' },
   { match: /ceo|boss|manager|founder|बॉस/i, id: 'ceo-boss' },
   { match: /investor|rich|millionaire|निवेशक/i, id: 'rich-investor' },
   { match: /office|worker|employee|hr/i, id: 'office-worker' },
@@ -42,10 +42,8 @@ export function estimateSpeechDuration(text, speed = 1.0) {
   const words = countWords(text);
   if (words === 0) return 3.0;
   const hindi = isHindiText(text);
-  // Average natural narration: ~145 wpm English, ~130 wpm Hindi
   const baseWpm = hindi ? 128 : 148;
   const effectiveWps = (baseWpm * Math.max(0.8, Math.min(1.3, speed))) / 60;
-  // Add small pauses for punctuation
   const pauses = ((text.match(/[.!?।]/g) || []).length * 0.25) +
     ((text.match(/[,;:]/g) || []).length * 0.12);
   const raw = words / effectiveWps + pauses + 0.55;
@@ -54,22 +52,22 @@ export function estimateSpeechDuration(text, speed = 1.0) {
 
 export function detectPose(text) {
   const lower = (text || '').toLowerCase();
-  if (/\?/.test(text) || /(why|how|wonder|question|think|wait|सोच|क्यों|कैसे|क्या)/.test(lower)) {
+  if (/\?/.test(text) || /(why|how|wonder|question|think|wait|seriously|सोच|क्यों|कैसे|क्या)/.test(lower)) {
     return 'thinking';
   }
-  if (/(angry|stop|hate|worst|bad|fail|kills|problem|stuck|error|breaks|मुश्किल|गुस्सा|गलत)/.test(lower)) {
+  if (/(angry|stop|hate|worst|bad|fail|kills|problem|stuck|error|disaster|मुश्किल|गुस्सा|गलत)/.test(lower)) {
     return 'angry';
   }
   if (/(run|sprint|fast|rush|escape|chase|race|भाग|दौड़)/.test(lower)) {
     return 'running';
   }
-  if (/(walk|journey|step|path|morning|move|travel|कदम|रास्ता|चल|शुरू)/.test(lower)) {
+  if (/(walk|journey|step|path|morning|move|travel|cruising|street|कदम|रास्ता|चल|शुरू)/.test(lower)) {
     return 'walking';
   }
-  if (/(shock|wow|secret|crazy|never|suddenly|wait|breaks|हैरान|अरे)/.test(lower)) {
+  if (/(shock|wow|secret|crazy|never|suddenly|freaking|panic|हैरान|अरे)/.test(lower)) {
     return 'shocked';
   }
-  if (/(happy|awesome|great|love|win|success|transform|smile|amazing|कामयाबी|सफल|खुश|शानदार|बढ़िया)/.test(lower)) {
+  if (/(happy|awesome|great|love|win|won|laugh|legend|smile|amazing|best|कामयाबी|सफल|खुश|शानदार|बढ़िया)/.test(lower)) {
     return 'happy';
   }
   if (/(here|look|chart|graph|growth|result|data|number|percent|rule|list|three|दिख|देखिए|यहाँ|तरीका)/.test(lower)) {
@@ -81,25 +79,72 @@ export function detectPose(text) {
   return 'explaining';
 }
 
+export function detectExpression(text, pose) {
+  const lower = (text || '').toLowerCase();
+  if (/(laugh|haha|lol|funny|hilarious|best|legend|smile|awesome|खुश|हंस)/.test(lower)) {
+    return 'laughing';
+  }
+  if (/(shout|yell|freaking|scream|omg|what!|\?!|!\s*$)/.test(lower)) {
+    return /(mad|angry|disaster|hate|stop)/.test(lower) ? 'shouting' : 'shocked';
+  }
+  if (/(relax|deal|easy|legend|smirk|secret|obviously|cool|boss)/.test(lower)) {
+    return 'smug';
+  }
+  if (pose === 'angry') return 'angry';
+  if (pose === 'shocked') return 'shocked';
+  if (pose === 'happy') return 'laughing';
+  return 'neutral';
+}
+
 export function detectProps(text, pose) {
   const lower = (text || '').toLowerCase();
   const props = [];
+
+  if (/(coffee|cafe|mug|espresso|sipping|tea|latte|कॉफी|चाय)/.test(lower)) {
+    props.push('coffee-mug');
+  }
+  if (/(phone|texted|smartphone|message|app|emoji|फोन)/.test(lower)) {
+    props.push('smartphone');
+  }
+  if (/(cash|money|dollar|rich|client|paid|million|buy|pizza|पैसे|रुपए)/.test(lower)) {
+    props.push('money-stack');
+  }
+  if (/(card|poker|deal|game|playing)/.test(lower)) {
+    props.push('playing-cards');
+  }
+  if (/(hairdryer|dryer|blow|drying|hair)/.test(lower)) {
+    props.push('hairdryer');
+  }
+  if (/(panic|sweat|disaster|freaking|angry|ugh|awkward|embarrass|मुश्किल|गुस्सा)/.test(lower) || pose === 'angry') {
+    props.push('comic-reactions');
+  }
   if (/\?/.test(text) || pose === 'thinking') {
     props.push('question-mark');
   }
-  if (/(idea|secret|rule|tip|learn|brain|smart|key|कुंजी|सफल|दिमाग|तरीका|💡)/.test(lower)) {
+  if (/(idea|secret|rule|tip|learn|brain|smart|key|कुंजी|सफल|दिमाग|तरीका)/.test(lower)) {
     props.push('lightbulb');
   }
-  if (/(chart|graph|growth|money|income|curve|percent|result|output|business|data|scale|बढ़|ग्रोथ|पैसे)/.test(lower)) {
+  if (/(chart|graph|growth|curve|percent|result|output|business|data|scale|ग्रोथ)/.test(lower)) {
     props.push('charts');
   }
-  if (/(arrow|up|down|next|step|start|move|batch|focus|कदम|दिशा|आगे)/.test(lower)) {
+  if (/(arrow|up|down|next|step|start|move|focus|कदम|आगे)/.test(lower)) {
     props.push('arrows');
   }
   if (props.length === 0 && /!/.test(text)) {
     props.push('speech-bubble');
   }
   return [...new Set(props)].slice(0, 2);
+}
+
+export function detectBackgroundHint(text, fallbackBg = null) {
+  const lower = (text || '').toLowerCase();
+  if (/(cafe|coffee|espresso|latte|restaurant|barista)/.test(lower)) return 'cozy-cafe';
+  if (/(car|driving|road|highway|traffic|steering|uber|cruising)/.test(lower)) return 'car-interior';
+  if (/(bedroom|sleep|night|gaming|neon|2am|two in the morning|controller)/.test(lower)) return 'purple-neon-bedroom';
+  if (/(bathroom|mirror|shower|tooth|hairdryer|brush)/.test(lower)) return 'modern-bathroom';
+  if (/(office|desk|boss|classroom|school|study|work|meeting|laptop)/.test(lower)) return 'office-desk';
+  if (/(street|outside|walk|sunny|city|shop|market|park)/.test(lower)) return 'sunny-street';
+  return fallbackBg;
 }
 
 export function createBubbleText(text) {
@@ -119,15 +164,10 @@ function resolveCharacterBySpeaker(speakerName, fallbackId) {
 function splitIntoSentences(block) {
   const normalized = block.replace(/\s+/g, ' ').trim();
   if (!normalized) return [];
-  // Support English punctuation (. ! ?) and Hindi danda (।)
   const parts = normalized.match(/[^.!?।]+(?:[.!?।]+["'”’)]*)?|.+/g) || [normalized];
   return parts.map((p) => p.trim()).filter(Boolean);
 }
 
-/**
- * Splits a 1-10 min script into editable 1-2 sentence scenes with auto-pose,
- * auto-props, optional dialogue speaker pairing, and synced voiceover durations.
- */
 export function parseScriptToScenes(scriptText, options = {}) {
   const {
     speed = 1.0,
@@ -144,7 +184,6 @@ export function parseScriptToScenes(scriptText, options = {}) {
 
   if (rawLines.length === 0) return [];
 
-  // Detect dialogue format (e.g., "Host: ...")
   const speakerLineRegex = /^([\p{L}\p{N} /&]{1,24}):\s*(.+)$/u;
   const speakerHits = rawLines.filter((l) => speakerLineRegex.test(l));
   const isDialogue = speakerHits.length >= Math.max(2, Math.floor(rawLines.length * 0.5));
@@ -194,16 +233,17 @@ export function parseScriptToScenes(scriptText, options = {}) {
     }
   }
 
-  // Extract first two speakers for persistent two-character dialogue staging
   const castList = [...speakerRegistry.values()];
   const pairLeft = castList[0]?.id || defaultCharLeft;
   const pairRight = castList[1]?.id || defaultCharRight;
 
   return rawScenes.map((item, index) => {
     const pose = detectPose(item.text);
+    const expression = detectExpression(item.text, pose);
     const props = detectProps(item.text, pose);
     const duration = estimateSpeechDuration(item.text, speed);
     const cameraMotion = motionCycle[index % motionCycle.length];
+    const hintedBg = detectBackgroundHint(item.text, defaultBackground);
 
     let activeSlot = 'left';
     let dualMode = false;
@@ -229,11 +269,12 @@ export function parseScriptToScenes(scriptText, options = {}) {
       duration,
       pose,
       poseRight,
+      expression,
       charLeft,
       charRight,
       dualMode,
       activeSlot,
-      background: defaultBackground, // null inherits project background
+      background: hintedBg,
       cameraMotion,
       props,
       bubbleText: props.includes('speech-bubble') ? createBubbleText(item.text) : '',
