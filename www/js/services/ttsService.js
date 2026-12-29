@@ -180,11 +180,88 @@ class TtsService {
     };
   }
 
+  isIndicLang(lang = '') {
+    const l = String(lang).toLowerCase();
+    return l.startsWith('hi') || l.startsWith('bho');
+  }
+
+  /**
+   * Computes a slightly slower clear pronunciation rate (0.92-0.95 when slider is near 1.0x)
+   * for Hindi and Bhojpuri Devanagari scripts.
+   */
+  getEffectiveRate(speed, lang) {
+    const raw = Math.max(0.8, Math.min(1.3, Number(speed) || 1.0));
+    if (this.isIndicLang(lang)) {
+      if (raw >= 0.96 && raw <= 1.05) return 0.93;
+      return Math.max(0.8, Math.min(1.25, Math.round(raw * 0.94 * 100) / 100));
+    }
+    return raw;
+  }
+
+  /**
+   * Explicitly searches for a genuine Bhojpuri or Hindi voice (e.g., Google Hindi, hi-IN,
+   * or any voice whose lang/name matches hi/hindi/bhojpuri) instead of falling back to English.
+   */
+  findBestIndicVoice(allVoices = [], requestedLang = 'hi-IN') {
+    if (!Array.isArray(allVoices) || allVoices.length === 0) return null;
+    const norm = (s) => String(s || '').toLowerCase().replace('_', '-');
+    const isBho = String(requestedLang).toLowerCase().startsWith('bho');
+
+    // 1. Exact Bhojpuri match when requested
+    if (isBho) {
+      const bho = allVoices.find((v) => {
+        const vl = norm(v.lang);
+        const vn = norm(v.name);
+        return vl.startsWith('bho') || vn.includes('bhojpuri');
+      });
+      if (bho) return bho;
+    }
+
+    // 2. Priority 1: Google Hindi / hi-IN exact
+    const googleHi = allVoices.find((v) => {
+      const vl = norm(v.lang);
+      const vn = norm(v.name);
+      return (vn.includes('google') && (vn.includes('hindi') || vl.startsWith('hi'))) ||
+             (vl === 'hi-in' && vn.includes('hindi'));
+    });
+    if (googleHi) return googleHi;
+
+    // 3. Priority 2: Any hi-IN or hi-* language tag
+    const hiExact = allVoices.find((v) => {
+      const vl = norm(v.lang);
+      return vl === 'hi-in' || vl.startsWith('hi-');
+    });
+    if (hiExact) return hiExact;
+
+    // 4. Priority 3: Any voice containing 'hi' word/tag or 'hindi' in name (never English!)
+    const hiLoose = allVoices.find((v) => {
+      const vl = norm(v.lang);
+      const vn = norm(v.name);
+      return vl === 'hi' || /\bhi\b/.test(vl) || vn.includes('hindi') || vn.includes('हिन्दी') || vn.includes('हिंदी');
+    });
+    return hiLoose || null;
+  }
+
+  async ensureNativeVoicesLoaded(nativeTts) {
+    if (!nativeTts || (this.voices && this.voices.length > 0)) return;
+    try {
+      const res = await nativeTts.getSupportedVoices?.();
+      if (Array.isArray(res?.voices) && res.voices.length > 0) {
+        this.voices = res.voices.map((v, idx) => ({ ...v, voiceIndex: idx }));
+        this.notifyVoices();
+      }
+    } catch {}
+  }
+
   pickVoice(lang, voiceName) {
     const all = this.voices || [];
     if (voiceName) {
       const exact = all.find((v) => v.name === voiceName);
       if (exact) return exact;
+    }
+    if (this.isIndicLang(lang)) {
+      const indic = this.findBestIndicVoice(all, lang);
+      if (indic) return indic;
     }
     const candidates = this.getLangCandidates(lang);
     for (const cand of candidates) {
@@ -241,9 +318,9 @@ class TtsService {
     if (!clean) return { duration: 2.5, provider: 'none', lang: 'en-US' };
 
     const settings = getSettings();
-    const speed = Math.max(0.8, Math.min(1.3, Number(options.speed) || 1.0));
-    const pitch = Math.max(0.7, Math.min(1.4, Number(options.pitch) || 1.0));
     const requestedLang = options.lang || (isHindiText(clean) ? 'hi-IN' : 'en-US');
+    const speed = this.getEffectiveRate(options.speed, requestedLang);
+    const pitch = Math.max(0.7, Math.min(1.4, Number(options.pitch) || 1.0));
     const voiceName = options.voiceName || '';
 
     // 1. Optional ElevenLabs API if configured
@@ -273,11 +350,24 @@ class TtsService {
     // 3. Native Android / iOS Capacitor TextToSpeech (@capacitor-community/text-to-speech)
     const nativeTts = this.getNativeTts();
     if (nativeTts && (this.isNativePlatform() || !('speechSynthesis' in window))) {
+      await this.ensureNativeVoicesLoaded(nativeTts);
+
+      // Explicitly pick a genuine Hindi/Bhojpuri native voice when speaking Indic text
+      const matchedIndicVoice = this.isIndicLang(requestedLang)
+        ? this.findBestIndicVoice(this.voices, requestedLang)
+        : null;
+
       const resolved = await this.resolveNativeLang(nativeTts, requestedLang);
-      const tryLangs = [
-        resolved.lang,
-        ...this.getLangCandidates(requestedLang).filter((l) => l !== resolved.lang),
-      ];
+      const tryLangs = matchedIndicVoice?.lang
+        ? [
+            String(matchedIndicVoice.lang).replace('_', '-'),
+            resolved.lang,
+            ...this.getLangCandidates(requestedLang),
+          ].filter((v, i, arr) => arr.indexOf(v) === i)
+        : [
+            resolved.lang,
+            ...this.getLangCandidates(requestedLang).filter((l) => l !== resolved.lang),
+          ];
 
       for (const langCode of tryLangs) {
         try {
@@ -295,12 +385,14 @@ class TtsService {
             queueStrategy: 0, // Flush
           };
 
-          // Attach explicit native voice index only if the user selected a matching voice
+          // Explicit user voice selection takes priority, else auto-bind genuine Hindi/Bhojpuri voice index
           if (voiceName) {
             const matchIdx = this.voices.findIndex((v) => v.name === voiceName);
             if (matchIdx >= 0 && Number.isInteger(this.voices[matchIdx].voiceIndex)) {
               speakOpts.voice = this.voices[matchIdx].voiceIndex;
             }
+          } else if (matchedIndicVoice && Number.isInteger(matchedIndicVoice.voiceIndex)) {
+            speakOpts.voice = matchedIndicVoice.voiceIndex;
           }
 
           await nativeTts.speak(speakOpts);
@@ -314,6 +406,8 @@ class TtsService {
             duration,
             provider: 'capacitor-tts',
             lang: langCode,
+            voiceName: matchedIndicVoice?.name || voiceName || '',
+            rate: speed,
             fallbackUsed: langCode.toLowerCase() !== String(requestedLang).toLowerCase(),
           };
         } catch (err) {
@@ -332,7 +426,7 @@ class TtsService {
           utter.voice = voice;
           utter.lang = voice.lang;
         } else {
-          utter.lang = String(requestedLang).toLowerCase().startsWith('bho') ? 'hi-IN' : requestedLang;
+          utter.lang = this.isIndicLang(requestedLang) ? 'hi-IN' : requestedLang;
         }
         utter.rate = speed;
         utter.pitch = pitch;
@@ -350,6 +444,8 @@ class TtsService {
             duration: dur,
             provider: 'webspeech',
             lang: usedLang,
+            voiceName: voice?.name || '',
+            rate: speed,
             fallbackUsed: usedLang.toLowerCase() !== String(requestedLang).toLowerCase(),
           });
         };

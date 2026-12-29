@@ -117,6 +117,7 @@
                 </select>
               </div>
               <textarea id="script-textarea" class="textarea" rows="8" placeholder="Paste your 1–10 minute English or Hindi script here...&#10;&#10;Tip: Use 'Student: ...' and 'Professor: ...' for automatic 2-character dialogue scenes!"></textarea>
+              <p class="hint-text" style="margin-top:6px;">Tip: Devanagari script (<code>क्या आप जानते हैं...</code>) reads much more naturally than Roman Hinglish.</p>
               <div class="script-metrics">
                 <span id="script-word-count">0 words</span>
                 <span class="duration-pill" id="script-duration-est">Est. 0:00 (Target 1–10 min)</span>
@@ -125,6 +126,9 @@
                 <button type="button" class="btn btn-primary" id="btn-generate-scenes"></button>
                 <button type="button" class="btn btn-secondary" id="btn-sync-all" title="Recalculate all scene durations to match TTS speed"></button>
               </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-auto-randomize" style="width:100%;margin-top:8px;">
+                🎲 Auto-Randomize Video (Cast, Scenes &amp; Props)
+              </button>
             </div>
 
             <div class="panel-section">
@@ -149,15 +153,18 @@
                 <input type="range" id="quick-pitch" min="0.7" max="1.4" step="0.05" value="1.0" />
                 <span class="slider-val" id="quick-pitch-val">1.0</span>
               </div>
-              <p class="hint-text" id="tts-engine-hint">Bhojpuri tries <code>bho-IN</code> first and smoothly falls back to <code>hi-IN</code> for clear Devanagari speech.</p>
+              <p class="hint-text" id="tts-engine-hint">Bhojpuri &amp; Hindi select genuine <code>hi-IN</code> / Google Hindi voices at a slightly slower clear pace (0.93x).</p>
             </div>
           </div>
 
           <!-- Scenes Timeline Tab -->
           <div class="tab-pane" id="pane-scenes">
-            <div class="section-head-inline" style="margin-bottom:10px;">
+            <div class="section-head-inline" style="margin-bottom:10px;gap:6px;">
               <span class="field-label" id="scenes-count-label">Scenes (0)</span>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-add-scene">+ Add Scene</button>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-scenes-randomize" title="Re-shuffle all scenes' backgrounds, cast, poses, and props">🎲 Shuffle</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-scene">+ Add Scene</button>
+              </div>
             </div>
             <div class="scene-list" id="scene-list"></div>
           </div>

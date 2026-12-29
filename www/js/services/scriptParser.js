@@ -1,10 +1,40 @@
+// One-Click Auto-Director Script Parser & Scene Randomizer
+// Automatically rotates backgrounds, matches Hinglish/Hindi/English/Bhojpuri keywords,
+// varies cast (1 or 2 characters per scene), alternates poses/expressions, and assigns storytime props.
+
 import { CAMERA_MOTIONS } from '../data/presets.js';
+import { CHARACTERS } from '../data/characters.js';
 
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
 
+// Official Auto-Director background rotation order
+export const AUTO_BG_ROTATION = [
+  'cozy-cafe',
+  'sunny-street',
+  'purple-neon-bedroom',
+  'office-desk',
+  'car-interior',
+  'modern-bathroom',
+];
+
+const STORY_CAST_POOL = CHARACTERS.filter((c) => c.category !== 'special').map((c) => c.id);
+const ALL_CAST_POOL = CHARACTERS.map((c) => c.id);
+const POSE_CYCLE = ['explaining', 'pointing', 'thinking', 'happy', 'shocked', 'walking', 'angry', 'running'];
+const EXPR_CYCLE = ['neutral', 'laughing', 'shocked', 'smug', 'angry', 'shouting'];
+const STORY_PROPS_POOL = [
+  'smartphone',
+  'coffee-mug',
+  'money-stack',
+  'playing-cards',
+  'question-mark',
+  'speech-bubble',
+  'comic-reactions',
+  'lightbulb',
+];
+
 const SPEAKER_CHAR_MAP = [
   { match: /professor|teacher|sir|guru|mentor|प्रोफेसर|शिक्षक/i, id: 'professor' },
-  { match: /student|learner|boy|छात्र|विद्यार्थी/i, id: 'student' },
+  { match: /student|learner|kid|boy|छात्र|विद्यार्थी/i, id: 'student' },
   { match: /ceo|boss|manager|founder|बॉस/i, id: 'ceo-boss' },
   { match: /investor|rich|millionaire|निवेशक/i, id: 'rich-investor' },
   { match: /office|worker|employee|hr/i, id: 'office-worker' },
@@ -42,7 +72,7 @@ export function estimateSpeechDuration(text, speed = 1.0) {
   const words = countWords(text);
   if (words === 0) return 3.0;
   const hindi = isHindiText(text);
-  const baseWpm = hindi ? 128 : 148;
+  const baseWpm = hindi ? 124 : 148;
   const effectiveWps = (baseWpm * Math.max(0.8, Math.min(1.3, speed))) / 60;
   const pauses = ((text.match(/[.!?।]/g) || []).length * 0.25) +
     ((text.match(/[,;:]/g) || []).length * 0.12);
@@ -50,78 +80,81 @@ export function estimateSpeechDuration(text, speed = 1.0) {
   return Math.round(Math.max(2.2, Math.min(18.0, raw)) * 10) / 10;
 }
 
-export function detectPose(text) {
+export function detectPose(text, fallbackIndex = 0) {
   const lower = (text || '').toLowerCase();
-  if (/\?/.test(text) || /(why|how|wonder|question|think|wait|seriously|सोच|क्यों|कैसे|क्या)/.test(lower)) {
+  if (/\?/.test(text) || /(why|how|wonder|question|think|wait|seriously|सोच|क्यों|कैसे|क्या|कइसे)/.test(lower)) {
     return 'thinking';
   }
-  if (/(angry|stop|hate|worst|bad|fail|kills|problem|stuck|error|disaster|मुश्किल|गुस्सा|गलत)/.test(lower)) {
+  if (/(angry|stop|hate|worst|bad|fail|kills|problem|stuck|error|disaster|gussa|मुश्किल|गुस्सा|गलत)/.test(lower)) {
     return 'angry';
   }
-  if (/(run|sprint|fast|rush|escape|chase|race|भाग|दौड़)/.test(lower)) {
+  if (/(run|sprint|fast|rush|escape|chase|race|bhag|भाग|दौड़)/.test(lower)) {
     return 'running';
   }
-  if (/(walk|journey|step|path|morning|move|travel|cruising|street|कदम|रास्ता|चल|शुरू)/.test(lower)) {
+  if (/(walk|journey|step|path|morning|move|travel|cruising|street|chal|कदम|रास्ता|चल|शुरू)/.test(lower)) {
     return 'walking';
   }
-  if (/(shock|wow|secret|crazy|never|suddenly|freaking|panic|हैरान|अरे)/.test(lower)) {
+  if (/(shock|wow|secret|crazy|never|suddenly|freaking|panic|oh my|omg|अरे|हैरान|अचानक)/.test(lower)) {
     return 'shocked';
   }
-  if (/(happy|awesome|great|love|win|won|laugh|legend|smile|amazing|best|कामयाबी|सफल|खुश|शानदार|बढ़िया)/.test(lower)) {
+  if (/(happy|awesome|great|love|win|won|laugh|legend|smile|amazing|best|mast|khush|कामयाबी|सफल|खुश|शानदार|बढ़िया|जश्न)/.test(lower)) {
     return 'happy';
   }
-  if (/(here|look|chart|graph|growth|result|data|number|percent|rule|list|three|दिख|देखिए|यहाँ|तरीका)/.test(lower)) {
+  if (/(here|look|chart|graph|growth|result|data|number|percent|rule|list|three|dekho|दिख|देखिए|यहाँ|तरीका)/.test(lower)) {
     return 'pointing';
   }
   if (/!/.test(text)) {
     return 'shocked';
   }
-  return 'explaining';
+  // Alternate varied poses automatically on plain narration lines
+  const defaultVariety = ['explaining', 'pointing', 'thinking', 'walking', 'happy'];
+  return defaultVariety[fallbackIndex % defaultVariety.length];
 }
 
-export function detectExpression(text, pose) {
+export function detectExpression(text, pose, fallbackIndex = 0) {
   const lower = (text || '').toLowerCase();
-  if (/(laugh|haha|lol|funny|hilarious|best|legend|smile|awesome|खुश|हंस|हँस|मुस्कुरा)/.test(lower)) {
+  if (/(laugh|haha|lol|funny|hilarious|best|legend|smile|awesome|khush|खुश|हंस|हँस|मुस्कुरा)/.test(lower)) {
     return 'laughing';
   }
   if (/(shout|yell|freaking|scream|omg|what!|\?!|!\s*$)/.test(lower)) {
     return /(mad|angry|disaster|hate|stop)/.test(lower) ? 'shouting' : 'shocked';
   }
-  if (/(relax|deal|easy|legend|smirk|secret|obviously|cool|boss)/.test(lower)) {
+  if (/(relax|deal|easy|legend|smirk|secret|obviously|cool|boss|chill)/.test(lower)) {
     return 'smug';
   }
   if (pose === 'angry') return 'angry';
   if (pose === 'shocked') return 'shocked';
   if (pose === 'happy') return 'laughing';
-  return 'neutral';
+  if (pose === 'pointing') return fallbackIndex % 2 === 0 ? 'smug' : 'neutral';
+  return EXPR_CYCLE[fallbackIndex % EXPR_CYCLE.length] === 'angry' ? 'neutral' : EXPR_CYCLE[fallbackIndex % 3];
 }
 
-export function detectProps(text, pose) {
+export function detectProps(text, pose, fallbackIndex = 0) {
   const lower = (text || '').toLowerCase();
   const props = [];
 
-  if (/(coffee|cafe|mug|espresso|sipping|tea|latte|कॉफी|चाय|कैफे)/.test(lower)) {
+  if (/(coffee|cafe|mug|espresso|sipping|tea|latte|chai|कॉफी|चाय|कैफे)/.test(lower)) {
     props.push('coffee-mug');
   }
-  if (/(phone|texted|smartphone|message|app|emoji|फोन|मैसेज)/.test(lower)) {
+  if (/(phone|texted|smartphone|message|app|emoji|mobile|call|फोन|मैसेज)/.test(lower)) {
     props.push('smartphone');
   }
-  if (/(cash|money|dollar|rich|client|paid|million|buy|pizza|पैसे|पैसा|रुपए|गड्डी)/.test(lower)) {
+  if (/(cash|money|dollar|rich|client|paid|million|buy|pizza|paisa|paise|rupee|पैसे|पैसा|रुपए|गड्डी)/.test(lower)) {
     props.push('money-stack');
   }
-  if (/(card|poker|deal|game|playing|ताश)/.test(lower)) {
+  if (/(card|poker|deal|game|playing|tash|ताश)/.test(lower)) {
     props.push('playing-cards');
   }
   if (/(hairdryer|dryer|blow|drying|hair)/.test(lower)) {
     props.push('hairdryer');
   }
-  if (/(panic|sweat|disaster|freaking|angry|ugh|awkward|embarrass|मुश्किल|गुस्सा)/.test(lower) || pose === 'angry') {
+  if (/(panic|sweat|disaster|freaking|angry|ugh|awkward|embarrass|gussa|मुश्किल|गुस्सा)/.test(lower) || pose === 'angry') {
     props.push('comic-reactions');
   }
   if (/\?/.test(text) || pose === 'thinking') {
     props.push('question-mark');
   }
-  if (/(idea|secret|rule|tip|learn|brain|smart|key|कुंजी|सफल|दिमाग|तरीका)/.test(lower)) {
+  if (/(idea|secret|rule|tip|learn|brain|smart|key|dimag|कुंजी|सफल|दिमाग|तरीका)/.test(lower)) {
     props.push('lightbulb');
   }
   if (/(chart|graph|growth|curve|percent|result|output|business|data|scale|ग्रोथ)/.test(lower)) {
@@ -130,21 +163,36 @@ export function detectProps(text, pose) {
   if (/(arrow|up|down|next|step|start|move|focus|कदम|आगे)/.test(lower)) {
     props.push('arrows');
   }
-  if (props.length === 0 && /!/.test(text)) {
+  if (/!/.test(text) && props.length < 2) {
     props.push('speech-bubble');
+  }
+
+  // Auto-Director guarantees every scene has lively visual interest
+  if (props.length === 0) {
+    props.push(STORY_PROPS_POOL[fallbackIndex % STORY_PROPS_POOL.length]);
   }
   return [...new Set(props)].slice(0, 2);
 }
 
-export function detectBackgroundHint(text, fallbackBg = null) {
+/**
+ * Matches English, Roman Hinglish, Hindi & Bhojpuri keywords to an illustrated cartoon scene;
+ * otherwise rotates cleanly through AUTO_BG_ROTATION across scenes.
+ */
+export function detectBackground(text, sceneIndex = 0, explicitFallback = null) {
   const lower = (text || '').toLowerCase();
-  if (/(cafe|coffee|espresso|latte|restaurant|barista|कैफे|चाय)/.test(lower)) return 'cozy-cafe';
-  if (/(car|driving|road|highway|traffic|steering|uber|cruising)/.test(lower)) return 'car-interior';
-  if (/(bedroom|sleep|night|gaming|neon|2am|two in the morning|controller)/.test(lower)) return 'purple-neon-bedroom';
-  if (/(bathroom|mirror|shower|tooth|hairdryer|brush)/.test(lower)) return 'modern-bathroom';
-  if (/(office|desk|boss|classroom|school|study|work|meeting|laptop)/.test(lower)) return 'office-desk';
-  if (/(street|outside|walk|sunny|city|shop|market|park)/.test(lower)) return 'sunny-street';
-  return fallbackBg;
+  if (/(car|drive|driving|gaadi|gadi|road|highway|traffic|steering|uber|cruising|गाड़ी|कार)/.test(lower)) return 'car-interior';
+  if (/(coffee|cafe|chai|tea|espresso|latte|restaurant|barista|कैफे|चाय|कॉफी)/.test(lower)) return 'cozy-cafe';
+  if (/(phone|bed|bedroom|night|raat|sleep|gaming|neon|2am|two in the morning|controller|रात|बिस्तर|फोन)/.test(lower)) return 'purple-neon-bedroom';
+  if (/(office|desk|school|class|classroom|kaam|work|study|boss|meeting|laptop|ऑफिस|काम|स्कूल|क्लास)/.test(lower)) return 'office-desk';
+  if (/(bath|bathroom|mirror|shower|hairdryer|brush|toothpaste|नहा|बाथरूम)/.test(lower)) return 'modern-bathroom';
+  if (/(street|city|outside|walk|sunny|market|shop|bazar|park|सड़क|शहर|बाज़ार)/.test(lower)) return 'sunny-street';
+  return explicitFallback || AUTO_BG_ROTATION[sceneIndex % AUTO_BG_ROTATION.length];
+}
+
+function shouldAutoPairDual(text, sceneIndex) {
+  const lower = (text || '').toLowerCase();
+  return /(bro|friend|boss|mom|dad|said|asked|told|replied|dost|bhai|yaar|we |everyone|team|client|बोला|पूछा|दोस्त|भाई|बॉस)/.test(lower) ||
+         (sceneIndex > 0 && sceneIndex % 3 === 1);
 }
 
 export function createBubbleText(text) {
@@ -168,11 +216,23 @@ function splitIntoSentences(block) {
   return parts.map((p) => p.trim()).filter(Boolean);
 }
 
+function pickDistinctPair(index, pool) {
+  const left = pool[index % pool.length];
+  let right = pool[(index + 5) % pool.length];
+  if (right === left) right = pool[(index + 1) % pool.length];
+  return [left, right];
+}
+
+/**
+ * One-Click Auto-Director: Splits any 1-10 min script into a complete, varied cartoon video
+ * with auto-rotating backgrounds, keyword scene matching, varied 1/2-char cast, alternating poses,
+ * expressions, and storytime props.
+ */
 export function parseScriptToScenes(scriptText, options = {}) {
   const {
     speed = 1.0,
-    defaultCharLeft = 'classic-man',
-    defaultCharRight = 'professor',
+    defaultCharLeft = null,
+    defaultCharRight = null,
     sentencesPerScene = 2,
     defaultBackground = null,
   } = options;
@@ -201,7 +261,8 @@ export function parseScriptToScenes(scriptText, options = {}) {
         const body = m[2].trim();
         if (!speakerRegistry.has(speaker)) {
           const idx = speakerRegistry.size;
-          const fallback = idx % 2 === 0 ? defaultCharLeft : defaultCharRight;
+          const [defL, defR] = pickDistinctPair(idx, STORY_CAST_POOL);
+          const fallback = idx % 2 === 0 ? (defaultCharLeft || defL) : (defaultCharRight || defR);
           speakerRegistry.set(speaker, {
             id: resolveCharacterBySpeaker(speaker, fallback),
             slot: idx % 2 === 0 ? 'left' : 'right',
@@ -234,22 +295,21 @@ export function parseScriptToScenes(scriptText, options = {}) {
   }
 
   const castList = [...speakerRegistry.values()];
-  const pairLeft = castList[0]?.id || defaultCharLeft;
-  const pairRight = castList[1]?.id || defaultCharRight;
+  const pairLeft = castList[0]?.id || defaultCharLeft || 'student';
+  const pairRight = castList[1]?.id || defaultCharRight || 'professor';
 
   return rawScenes.map((item, index) => {
-    const pose = detectPose(item.text);
-    const expression = detectExpression(item.text, pose);
-    const props = detectProps(item.text, pose);
+    const pose = detectPose(item.text, index);
+    const expression = detectExpression(item.text, pose, index);
+    const props = detectProps(item.text, pose, index);
     const duration = estimateSpeechDuration(item.text, speed);
     const cameraMotion = motionCycle[index % motionCycle.length];
-    const hintedBg = detectBackgroundHint(item.text, defaultBackground);
+    const sceneBg = detectBackground(item.text, index, defaultBackground);
 
     let activeSlot = 'left';
     let dualMode = false;
-    let charLeft = defaultCharLeft;
-    let charRight = defaultCharRight;
-    let poseRight = 'thinking';
+    let [charLeft, charRight] = pickDistinctPair(index * 2, STORY_CAST_POOL);
+    let poseRight = index % 2 === 0 ? 'thinking' : 'happy';
 
     if (isDialogue && castList.length >= 2) {
       dualMode = true;
@@ -260,6 +320,15 @@ export function parseScriptToScenes(scriptText, options = {}) {
       poseRight = activeSlot === 'right' ? pose : 'thinking';
     } else if (item.speaker && speakerRegistry.has(item.speaker)) {
       charLeft = speakerRegistry.get(item.speaker).id;
+    } else {
+      // Auto-Director switches between dynamic 1-char & 2-char scenes across the story!
+      dualMode = shouldAutoPairDual(item.text, index);
+      if (index === 0 && defaultCharLeft) {
+        charLeft = defaultCharLeft;
+      }
+      if (dualMode) {
+        activeSlot = index % 2 === 0 ? 'left' : 'right';
+      }
     }
 
     return {
@@ -274,7 +343,7 @@ export function parseScriptToScenes(scriptText, options = {}) {
       charRight,
       dualMode,
       activeSlot,
-      background: hintedBg,
+      background: sceneBg,
       cameraMotion,
       props,
       bubbleText: props.includes('speech-bubble') ? createBubbleText(item.text) : '',
@@ -282,6 +351,53 @@ export function parseScriptToScenes(scriptText, options = {}) {
       audioSynced: false,
     };
   });
+}
+
+function shufflePick(arr, exclude = null) {
+  const pool = exclude ? arr.filter((x) => x !== exclude) : arr;
+  return pool[Math.floor(Math.random() * pool.length)] || arr[0];
+}
+
+/**
+ * One-Tap Auto-Randomize Video: re-shuffles backgrounds, cast (1 or 2 characters),
+ * poses, expressions, camera motions, and storytime props across every scene in the timeline.
+ */
+export function autoRandomizeScenes(scenes = []) {
+  const motionPool = CAMERA_MOTIONS.filter((m) => m.id !== 'auto' && m.id !== 'static').map((m) => m.id);
+  const bgOrder = [...AUTO_BG_ROTATION].sort(() => Math.random() - 0.5);
+
+  return scenes.map((sc, idx) => {
+    const prevBg = idx > 0 ? scenes[idx - 1]._newBg : null;
+    const bg = bgOrder[idx % bgOrder.length] === prevBg
+      ? shufflePick(AUTO_BG_ROTATION, prevBg)
+      : bgOrder[idx % bgOrder.length];
+    sc._newBg = bg;
+
+    const charLeft = shufflePick(ALL_CAST_POOL);
+    const charRight = shufflePick(ALL_CAST_POOL, charLeft);
+    const dualMode = sc.dualMode ? true : Math.random() > 0.42;
+    const pose = shufflePick(POSE_CYCLE);
+    const poseRight = shufflePick(POSE_CYCLE, pose);
+    const expression = shufflePick(EXPR_CYCLE);
+    const p1 = shufflePick(STORY_PROPS_POOL);
+    const p2 = Math.random() > 0.35 ? shufflePick(STORY_PROPS_POOL, p1) : null;
+    const props = p2 ? [p1, p2] : [p1];
+
+    return {
+      ...sc,
+      background: bg,
+      charLeft,
+      charRight,
+      dualMode,
+      activeSlot: dualMode ? (Math.random() > 0.5 ? 'left' : 'right') : 'left',
+      pose,
+      poseRight,
+      expression,
+      cameraMotion: shufflePick(motionPool),
+      props,
+      bubbleText: props.includes('speech-bubble') ? createBubbleText(sc.text) : '',
+    };
+  }).map(({ _newBg, ...clean }) => clean);
 }
 
 export function formatTime(seconds) {

@@ -383,12 +383,12 @@ export function drawStickman(ctx, options) {
     ctx.stroke();
   }
 
-  // Soft rosy cartoon cheeks (non-robot, non-shadow)
+  // Soft rosy cartoon cheeks cleanly between eyes and mouth
   if (ch.style !== 'robot' && ch.style !== 'shadow' && ch.style !== 'stealth') {
     ctx.fillStyle = 'rgba(244, 114, 182, 0.28)';
     ctx.beginPath();
-    ctx.ellipse(-headR * 0.36, headR * 0.26, headR * 0.16, headR * 0.1, 0, 0, Math.PI * 2);
-    ctx.ellipse(headR * 0.62, headR * 0.26, headR * 0.16, headR * 0.1, 0, 0, Math.PI * 2);
+    ctx.ellipse(-headR * 0.34, headR * 0.08, headR * 0.14, headR * 0.075, 0, 0, Math.PI * 2);
+    ctx.ellipse(headR * 0.6, headR * 0.08, headR * 0.14, headR * 0.075, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -896,12 +896,12 @@ function drawHeadgear(ctx, ch, r, u, outline, hairColor, accent, sw) {
     case 'cap':
       ctx.fillStyle = accent;
       ctx.beginPath();
-      ctx.arc(0, -r * 0.34, r * 1.04, Math.PI * 0.98, Math.PI * 2.02);
+      ctx.arc(0, -r * 0.44, r * 0.96, Math.PI * 0.98, Math.PI * 2.02);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       // Cap visor bill
-      roundRect(ctx, r * 0.05, -r * 0.45, r * 1.42, r * 0.26, r * 0.12);
+      roundRect(ctx, r * 0.05, -r * 0.62, r * 1.38, r * 0.22, r * 0.11);
       ctx.fill();
       ctx.stroke();
       break;
@@ -909,19 +909,19 @@ function drawHeadgear(ctx, ch, r, u, outline, hairColor, accent, sw) {
     case 'beanie':
       ctx.fillStyle = accent;
       ctx.beginPath();
-      ctx.arc(0, -r * 0.32, r * 1.05, Math.PI, 0);
-      ctx.quadraticCurveTo(0, -r * 0.22, -r * 1.05, -r * 0.32);
+      ctx.arc(0, -r * 0.48, r * 0.96, Math.PI, 0);
+      ctx.quadraticCurveTo(0, -r * 0.38, -r * 0.96, -r * 0.48);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Folded knit cuff
-      roundRect(ctx, -r * 1.12, -r * 0.56, r * 2.24, r * 0.34, r * 0.16);
+      // Folded knit cuff (clear above -0.38*r eyebrows)
+      roundRect(ctx, -r * 1.04, -r * 0.74, r * 2.08, r * 0.28, r * 0.14);
       ctx.fill();
       ctx.stroke();
       // Top pom-pom
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(-r * 0.06, -r * 1.38, r * 0.24, 0, Math.PI * 2);
+      ctx.arc(-r * 0.05, -r * 1.46, r * 0.22, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       break;
@@ -1086,36 +1086,40 @@ function drawHeadgear(ctx, ch, r, u, outline, hairColor, accent, sw) {
 
 function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, basePupilX = 0.2, basePupilY = 0) {
   const blink = getBlinkAmount(time, seed);
-  const eyeCenterX = r * 0.18;
-  const eyeOffsetX = r * 0.34;
-  const eyeY = -r * 0.08;
+  const eyeCenterX = r * 0.16;
+  const eyeOffsetX = r * 0.32;
+  // Strict vertical face coordinates relative to head center (0, 0) and radius r
+  const browY = -0.38 * r;
+  const eyeY = -0.18 * r;
+  const mouthY = 0.26 * r;
 
-  // Big expressive cartoon white eyes
-  const eyeRx = expr === 'shocked' || expr === 'shouting' ? r * 0.27 : r * 0.23;
-  const eyeRy = (expr === 'shocked' || expr === 'shouting' ? r * 0.31 : expr === 'smug' ? r * 0.17 : r * 0.26) * Math.max(0.1, 1 - blink * 0.92);
+  // Crisp expressive cartoon white eyes (strictly bounded above 0.01 * r)
+  const eyeRx = expr === 'shocked' || expr === 'shouting' ? r * 0.22 : r * 0.2;
+  const baseEyeRy = expr === 'shocked' || expr === 'shouting' ? r * 0.18 : expr === 'smug' ? r * 0.13 : r * 0.16;
+  const eyeRy = baseEyeRy * Math.max(0.12, 1 - blink * 0.9);
 
   // Moving black pupils (subtle natural storytime glancing!)
-  const driftX = Math.sin(time * 1.6 + seed * 2.1) * 0.16;
-  const driftY = Math.cos(time * 1.1 + seed) * 0.1;
-  const px = (basePupilX + driftX) * eyeRx * 0.42;
-  const py = (basePupilY + driftY) * eyeRy * 0.35;
+  const driftX = Math.sin(time * 1.6 + seed * 2.1) * 0.15;
+  const driftY = Math.cos(time * 1.1 + seed) * 0.09;
+  const px = (basePupilX + driftX) * eyeRx * 0.38;
+  const py = (basePupilY + driftY) * eyeRy * 0.28;
 
   if (ch.accessory === 'cyberVisor' || ch.accessory === 'visor') {
     ctx.fillStyle = accent;
     ctx.strokeStyle = outline;
     ctx.lineWidth = Math.max(1.8, u * 1.6);
-    roundRect(ctx, -r * 0.28, eyeY - r * 0.22, r * 1.32, r * 0.42, r * 0.14);
+    roundRect(ctx, -r * 0.28, eyeY - r * 0.16, r * 1.28, r * 0.32, r * 0.12);
     ctx.fill();
     ctx.stroke();
     // Visor sheen
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.fillRect(-r * 0.12, eyeY - r * 0.13, r * 0.45, r * 0.1);
+    ctx.fillRect(-r * 0.12, eyeY - r * 0.1, r * 0.42, r * 0.08);
   } else {
     [eyeCenterX - eyeOffsetX, eyeCenterX + eyeOffsetX].forEach((ex) => {
       // White sclera
       ctx.fillStyle = ch.style === 'shadow' ? accent : '#FFFFFF';
       ctx.strokeStyle = outline;
-      ctx.lineWidth = Math.max(1.8, u * 1.75);
+      ctx.lineWidth = Math.max(1.6, u * 1.65);
       ctx.beginPath();
       ctx.ellipse(ex, eyeY, eyeRx, eyeRy, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -1125,18 +1129,18 @@ function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, ba
       if (expr === 'smug' && blink < 0.35) {
         ctx.fillStyle = ch.skinTone || '#FFD5B4';
         ctx.beginPath();
-        ctx.rect(ex - eyeRx * 1.05, eyeY - eyeRy * 1.15, eyeRx * 2.1, eyeRy * 0.65);
+        ctx.rect(ex - eyeRx * 1.05, eyeY - eyeRy * 1.1, eyeRx * 2.1, eyeRy * 0.6);
         ctx.fill();
         ctx.strokeStyle = outline;
         ctx.beginPath();
-        ctx.moveTo(ex - eyeRx * 0.95, eyeY - eyeRy * 0.48);
-        ctx.lineTo(ex + eyeRx * 0.95, eyeY - eyeRy * 0.48);
+        ctx.moveTo(ex - eyeRx * 0.92, eyeY - eyeRy * 0.46);
+        ctx.lineTo(ex + eyeRx * 0.92, eyeY - eyeRy * 0.46);
         ctx.stroke();
       }
 
       if (blink < 0.65) {
         // Black pupil
-        const pupilR = expr === 'shocked' ? eyeRx * 0.3 : eyeRx * 0.48;
+        const pupilR = Math.min(eyeRy * 0.62, expr === 'shocked' ? eyeRx * 0.28 : eyeRx * 0.44);
         ctx.fillStyle = '#111317';
         ctx.beginPath();
         ctx.arc(ex + px, eyeY + py, pupilR, 0, Math.PI * 2);
@@ -1145,99 +1149,98 @@ function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, ba
         // Glossy cartoon catchlight highlight dot
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.arc(ex + px - pupilR * 0.32, eyeY + py - pupilR * 0.32, Math.max(1, pupilR * 0.35), 0, Math.PI * 2);
+        ctx.arc(ex + px - pupilR * 0.3, eyeY + py - pupilR * 0.3, Math.max(0.9, pupilR * 0.34), 0, Math.PI * 2);
         ctx.fill();
       }
     });
   }
 
-  // Dynamic thick cartoon eyebrows
+  // Dynamic thick cartoon eyebrows strictly anchored at browY = -0.38 * r
   const browColor = ch.style === 'shadow' ? accent : '#111317';
   ctx.strokeStyle = browColor;
-  ctx.lineWidth = Math.max(2.2, u * 2.5);
+  ctx.lineWidth = Math.max(2.0, u * 2.3);
   ctx.lineCap = 'round';
   ctx.beginPath();
   const lx = eyeCenterX - eyeOffsetX;
   const rx = eyeCenterX + eyeOffsetX;
-  const by = eyeY - r * 0.38;
 
   if (expr === 'angry' || expr === 'shouting') {
-    ctx.moveTo(lx - r * 0.2, by - r * 0.1);
-    ctx.lineTo(lx + r * 0.2, by + r * 0.12);
-    ctx.moveTo(rx - r * 0.2, by + r * 0.12);
-    ctx.lineTo(rx + r * 0.2, by - r * 0.1);
+    ctx.moveTo(lx - r * 0.18, browY - r * 0.08);
+    ctx.lineTo(lx + r * 0.18, browY + r * 0.07);
+    ctx.moveTo(rx - r * 0.18, browY + r * 0.07);
+    ctx.lineTo(rx + r * 0.18, browY - r * 0.08);
   } else if (expr === 'shocked') {
-    ctx.moveTo(lx - r * 0.2, by - r * 0.16);
-    ctx.quadraticCurveTo(lx, by - r * 0.32, lx + r * 0.2, by - r * 0.16);
-    ctx.moveTo(rx - r * 0.2, by - r * 0.16);
-    ctx.quadraticCurveTo(rx, by - r * 0.32, rx + r * 0.2, by - r * 0.16);
+    ctx.moveTo(lx - r * 0.18, browY - r * 0.05);
+    ctx.quadraticCurveTo(lx, browY - r * 0.16, lx + r * 0.18, browY - r * 0.05);
+    ctx.moveTo(rx - r * 0.18, browY - r * 0.05);
+    ctx.quadraticCurveTo(rx, browY - r * 0.16, rx + r * 0.18, browY - r * 0.05);
   } else if (expr === 'smug') {
-    ctx.moveTo(lx - r * 0.18, by + r * 0.04);
-    ctx.lineTo(lx + r * 0.18, by + r * 0.04);
-    ctx.moveTo(rx - r * 0.18, by - r * 0.06);
-    ctx.lineTo(rx + r * 0.2, by - r * 0.18);
+    ctx.moveTo(lx - r * 0.17, browY + r * 0.03);
+    ctx.lineTo(lx + r * 0.17, browY + r * 0.03);
+    ctx.moveTo(rx - r * 0.17, browY - r * 0.02);
+    ctx.lineTo(rx + r * 0.18, browY - r * 0.1);
   } else if (expr === 'laughing') {
-    ctx.moveTo(lx - r * 0.18, by - r * 0.06);
-    ctx.quadraticCurveTo(lx, by - r * 0.22, lx + r * 0.18, by - r * 0.06);
-    ctx.moveTo(rx - r * 0.18, by - r * 0.06);
-    ctx.quadraticCurveTo(rx, by - r * 0.22, rx + r * 0.18, by - r * 0.06);
+    ctx.moveTo(lx - r * 0.17, browY - r * 0.02);
+    ctx.quadraticCurveTo(lx, browY - r * 0.12, lx + r * 0.17, browY - r * 0.02);
+    ctx.moveTo(rx - r * 0.17, browY - r * 0.02);
+    ctx.quadraticCurveTo(rx, browY - r * 0.12, rx + r * 0.17, browY - r * 0.02);
   } else {
-    ctx.moveTo(lx - r * 0.18, by);
-    ctx.lineTo(lx + r * 0.18, by - r * 0.04);
-    ctx.moveTo(rx - r * 0.18, by - r * 0.04);
-    ctx.lineTo(rx + r * 0.18, by);
+    ctx.moveTo(lx - r * 0.17, browY);
+    ctx.lineTo(lx + r * 0.17, browY - r * 0.03);
+    ctx.moveTo(rx - r * 0.17, browY - r * 0.03);
+    ctx.lineTo(rx + r * 0.17, browY);
   }
   ctx.stroke();
 
   // Glasses / Goggles / Monocle / Headset
   if (ch.accessory === 'glasses' || ch.accessory === 'roundGlasses' || ch.accessory === 'caneGlasses') {
     ctx.strokeStyle = ch.accessory === 'roundGlasses' ? '#78350F' : '#111317';
-    ctx.lineWidth = Math.max(1.6, u * 1.5);
+    ctx.lineWidth = Math.max(1.5, u * 1.45);
     ctx.beginPath();
-    ctx.arc(lx, eyeY, r * 0.29, 0, Math.PI * 2);
-    ctx.moveTo(lx + r * 0.29, eyeY);
-    ctx.lineTo(rx - r * 0.29, eyeY);
-    ctx.moveTo(rx + r * 0.29, eyeY);
-    ctx.arc(rx, eyeY, r * 0.29, 0, Math.PI * 2);
+    ctx.arc(lx, eyeY, r * 0.25, 0, Math.PI * 2);
+    ctx.moveTo(lx + r * 0.25, eyeY);
+    ctx.lineTo(rx - r * 0.25, eyeY);
+    ctx.moveTo(rx + r * 0.25, eyeY);
+    ctx.arc(rx, eyeY, r * 0.25, 0, Math.PI * 2);
     ctx.stroke();
   } else if (ch.accessory === 'goggles') {
     ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
     ctx.strokeStyle = '#111317';
-    ctx.lineWidth = Math.max(1.8, u * 1.7);
+    ctx.lineWidth = Math.max(1.7, u * 1.65);
     ctx.beginPath();
-    ctx.arc(lx, eyeY, r * 0.31, 0, Math.PI * 2);
+    ctx.arc(lx, eyeY, r * 0.26, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(rx, eyeY, r * 0.31, 0, Math.PI * 2);
+    ctx.arc(rx, eyeY, r * 0.26, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   } else if (ch.accessory === 'monocle') {
     ctx.strokeStyle = '#EAB308';
-    ctx.lineWidth = Math.max(1.6, u * 1.5);
+    ctx.lineWidth = Math.max(1.5, u * 1.45);
     ctx.beginPath();
-    ctx.arc(rx, eyeY, r * 0.31, 0, Math.PI * 2);
+    ctx.arc(rx, eyeY, r * 0.26, 0, Math.PI * 2);
     ctx.stroke();
   } else if (ch.accessory === 'headset') {
     ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(1.8, u * 1.6);
+    ctx.lineWidth = Math.max(1.7, u * 1.55);
     ctx.beginPath();
     ctx.arc(0, 0, r * 1.05, Math.PI * 0.9, Math.PI * 1.85);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(-r * 0.85, r * 0.2);
-    ctx.lineTo(r * 0.26, r * 0.45);
+    ctx.moveTo(-r * 0.85, r * 0.16);
+    ctx.lineTo(r * 0.24, r * 0.4);
     ctx.stroke();
   }
 
-  // Mustache for Shopkeeper
+  // Mustache for Shopkeeper (cleanly between eyes and mouth at +0.10*r)
   if (ch.headgear === 'mustache') {
     ctx.fillStyle = '#27272A';
     ctx.strokeStyle = outline;
-    ctx.lineWidth = Math.max(1.2, u * 1.1);
+    ctx.lineWidth = Math.max(1.1, u * 1.05);
     ctx.beginPath();
-    ctx.ellipse(eyeCenterX - r * 0.16, r * 0.26, r * 0.24, r * 0.11, -0.22, 0, Math.PI * 2);
-    ctx.ellipse(eyeCenterX + r * 0.2, r * 0.26, r * 0.24, r * 0.11, 0.22, 0, Math.PI * 2);
+    ctx.ellipse(eyeCenterX - r * 0.14, r * 0.1, r * 0.2, r * 0.08, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(eyeCenterX + r * 0.18, r * 0.1, r * 0.2, r * 0.08, 0.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
@@ -1255,38 +1258,37 @@ function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, ba
 
   if (ch.style === 'stealth') return;
 
-  // Animated Cartoon Mouths: neutral, laughing, angry, shocked, smug, shouting (+ speaking lip-sync)
-  const mx = eyeCenterX;
-  const my = r * 0.44;
-  drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline);
+  // Animated Cartoon Mouths cleanly anchored at mouthY = +0.26 * r (max height <= 0.16 * r)
+  drawCartoonMouth(ctx, eyeCenterX, mouthY, r, u, expr, speaking, time, seed, outline);
 }
 
 function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline) {
-  const talkOpen = speaking ? 0.25 + Math.abs(Math.sin(time * 14 + seed)) * 0.75 : 0;
+  const MAX_MOUTH_H = 0.16 * r; // Strict cap so mouth NEVER overlaps eyes (-0.18*r) or chin (+1.0*r)
+  const talkWave = speaking ? 0.3 + Math.abs(Math.sin(time * 13.5 + seed)) * 0.7 : 0;
 
   ctx.save();
   ctx.strokeStyle = outline;
-  ctx.lineWidth = Math.max(2, u * 1.9);
+  ctx.lineWidth = Math.max(1.8, u * 1.75);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  if (speaking && talkOpen > 0.48 && expr === 'neutral') {
-    // Talking open oval mouth with tongue
-    const mw = r * 0.28;
-    const mh = r * (0.14 + talkOpen * 0.18);
+  // Talking lip-sync override when speaking in neutral expression
+  if (speaking && talkWave > 0.45 && expr === 'neutral') {
+    const mw = r * 0.24;
+    const mh = Math.min(MAX_MOUTH_H, r * (0.06 + talkWave * 0.1));
     ctx.fillStyle = '#4C0519';
     ctx.beginPath();
-    ctx.ellipse(mx, my, mw, mh, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, my, mw, mh / 2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.clip();
     ctx.fillStyle = '#FB7185';
     ctx.beginPath();
-    ctx.ellipse(mx, my + mh * 0.7, mw * 0.85, mh * 0.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, my + mh * 0.28, mw * 0.78, mh * 0.32, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     ctx.beginPath();
-    ctx.ellipse(mx, my, mw, mh, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, my, mw, mh / 2, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
     return;
@@ -1294,98 +1296,100 @@ function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline
 
   switch (expr) {
     case 'laughing': {
-      const mw = r * 0.36;
-      const mh = r * (speaking ? 0.26 + talkOpen * 0.1 : 0.28);
+      const mw = r * 0.3;
+      const mh = Math.min(MAX_MOUTH_H, speaking ? r * (0.1 + talkWave * 0.06) : MAX_MOUTH_H);
+      const topY = my - mh * 0.5;
       ctx.fillStyle = '#4C0519';
       ctx.beginPath();
-      ctx.moveTo(mx - mw, my - r * 0.08);
-      ctx.lineTo(mx + mw, my - r * 0.08);
-      ctx.arc(mx, my - r * 0.08, mw, 0, Math.PI);
+      ctx.moveTo(mx - mw, topY);
+      ctx.lineTo(mx + mw, topY);
+      ctx.quadraticCurveTo(mx + mw * 0.85, topY + mh, mx, topY + mh);
+      ctx.quadraticCurveTo(mx - mw * 0.85, topY + mh, mx - mw, topY);
       ctx.closePath();
       ctx.fill();
       ctx.save();
       ctx.clip();
-      // White teeth bar
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(mx - mw, my - r * 0.08, mw * 2, mh * 0.38);
-      // Pink tongue
+      ctx.fillRect(mx - mw, topY, mw * 2, mh * 0.32);
       ctx.fillStyle = '#FB7185';
       ctx.beginPath();
-      ctx.ellipse(mx, my + mh * 0.52, mw * 0.65, mh * 0.55, 0, 0, Math.PI * 2);
+      ctx.ellipse(mx, topY + mh * 0.85, mw * 0.58, mh * 0.34, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       ctx.beginPath();
-      ctx.moveTo(mx - mw, my - r * 0.08);
-      ctx.lineTo(mx + mw, my - r * 0.08);
-      ctx.arc(mx, my - r * 0.08, mw, 0, Math.PI);
+      ctx.moveTo(mx - mw, topY);
+      ctx.lineTo(mx + mw, topY);
+      ctx.quadraticCurveTo(mx + mw * 0.85, topY + mh, mx, topY + mh);
+      ctx.quadraticCurveTo(mx - mw * 0.85, topY + mh, mx - mw, topY);
       ctx.closePath();
       ctx.stroke();
       break;
     }
 
     case 'shouting': {
-      const mw = r * 0.38;
-      const mh = r * (speaking ? 0.26 + talkOpen * 0.12 : 0.32);
+      const mw = r * 0.28;
+      const mh = Math.min(MAX_MOUTH_H, speaking ? r * (0.11 + talkWave * 0.05) : MAX_MOUTH_H);
+      const topY = my - mh * 0.5;
       ctx.fillStyle = '#4C0519';
-      roundRect(ctx, mx - mw, my - mh * 0.45, mw * 2, mh, r * 0.16);
+      roundRect(ctx, mx - mw, topY, mw * 2, mh, mh * 0.35);
       ctx.fill();
       ctx.save();
       ctx.clip();
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(mx - mw, my - mh * 0.45, mw * 2, mh * 0.26);
-      ctx.fillRect(mx - mw, my + mh * 0.3, mw * 2, mh * 0.28);
+      ctx.fillRect(mx - mw, topY, mw * 2, mh * 0.26);
+      ctx.fillRect(mx - mw, topY + mh * 0.74, mw * 2, mh * 0.26);
       ctx.fillStyle = '#FB7185';
       ctx.beginPath();
-      ctx.ellipse(mx, my + mh * 0.22, mw * 0.55, mh * 0.3, 0, 0, Math.PI * 2);
+      ctx.ellipse(mx, my + mh * 0.14, mw * 0.52, mh * 0.22, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      roundRect(ctx, mx - mw, my - mh * 0.45, mw * 2, mh, r * 0.16);
+      roundRect(ctx, mx - mw, topY, mw * 2, mh, mh * 0.35);
       ctx.stroke();
       break;
     }
 
     case 'shocked': {
-      const mw = r * 0.22;
-      const mh = r * (speaking ? 0.22 + talkOpen * 0.12 : 0.28);
+      const mw = r * 0.16;
+      const mh = Math.min(MAX_MOUTH_H, speaking ? r * (0.11 + talkWave * 0.05) : MAX_MOUTH_H);
       ctx.fillStyle = '#4C0519';
       ctx.beginPath();
-      ctx.ellipse(mx, my + r * 0.04, mw, mh, 0, 0, Math.PI * 2);
+      ctx.ellipse(mx, my, mw, mh / 2, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.save();
       ctx.clip();
       ctx.fillStyle = '#FB7185';
       ctx.beginPath();
-      ctx.ellipse(mx, my + mh * 0.72, mw * 0.8, mh * 0.45, 0, 0, Math.PI * 2);
+      ctx.ellipse(mx, my + mh * 0.3, mw * 0.75, mh * 0.28, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       ctx.beginPath();
-      ctx.ellipse(mx, my + r * 0.04, mw, mh, 0, 0, Math.PI * 2);
+      ctx.ellipse(mx, my, mw, mh / 2, 0, 0, Math.PI * 2);
       ctx.stroke();
       break;
     }
 
     case 'angry': {
-      const mw = r * 0.3;
-      const mh = r * 0.16;
+      const mw = r * 0.26;
+      const mh = Math.min(MAX_MOUTH_H * 0.85, r * 0.13);
+      const topY = my - mh * 0.5;
       ctx.fillStyle = '#FFFFFF';
-      roundRect(ctx, mx - mw, my - mh * 0.4, mw * 2, mh, r * 0.08);
+      roundRect(ctx, mx - mw, topY, mw * 2, mh, mh * 0.26);
       ctx.fill();
       ctx.stroke();
-      // Gritted teeth vertical lines
       ctx.lineWidth = Math.max(1.2, u * 1.1);
       ctx.beginPath();
-      ctx.moveTo(mx - mw * 0.35, my - mh * 0.4);
-      ctx.lineTo(mx - mw * 0.35, my + mh * 0.6);
-      ctx.moveTo(mx + mw * 0.35, my - mh * 0.4);
-      ctx.lineTo(mx + mw * 0.35, my + mh * 0.6);
+      ctx.moveTo(mx - mw * 0.35, topY);
+      ctx.lineTo(mx - mw * 0.35, topY + mh);
+      ctx.moveTo(mx + mw * 0.35, topY);
+      ctx.lineTo(mx + mw * 0.35, topY + mh);
       ctx.stroke();
       break;
     }
 
     case 'smug': {
       ctx.beginPath();
-      ctx.moveTo(mx - r * 0.24, my + r * 0.06);
-      ctx.quadraticCurveTo(mx + r * 0.06, my + r * 0.16, mx + r * 0.32, my - r * 0.08);
+      ctx.moveTo(mx - r * 0.22, my + r * 0.03);
+      ctx.quadraticCurveTo(mx + r * 0.05, my + r * 0.08, mx + r * 0.26, my - r * 0.05);
       ctx.stroke();
       break;
     }
@@ -1393,8 +1397,8 @@ function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline
     case 'neutral':
     default: {
       ctx.beginPath();
-      ctx.moveTo(mx - r * 0.24, my);
-      ctx.quadraticCurveTo(mx, my + r * 0.14, mx + r * 0.24, my);
+      ctx.moveTo(mx - r * 0.22, my - r * 0.01);
+      ctx.quadraticCurveTo(mx, my + r * 0.09, mx + r * 0.22, my - r * 0.01);
       ctx.stroke();
       break;
     }

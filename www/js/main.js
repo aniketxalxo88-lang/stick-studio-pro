@@ -18,6 +18,7 @@ import {
   getTotalDuration,
   detectPose,
   createBubbleText,
+  autoRandomizeScenes,
 } from './services/scriptParser.js';
 import { renderSceneFrame } from './engine/renderer.js';
 import { normalizeBgId } from './engine/backgrounds.js';
@@ -191,22 +192,40 @@ function generateScenesFromScript() {
   }
   stopPlayback();
   const sentencesPerScene = Number($('#sentences-per-scene').value) || 2;
-  const active = getActiveScene();
   const scenes = parseScriptToScenes(text, {
     speed: state.project.ttsSpeed,
-    defaultCharLeft: active?.charLeft || 'classic-man',
-    defaultCharRight: active?.charRight || 'professor',
     sentencesPerScene,
   });
 
   state.project.scriptText = text;
   state.project.scenes = scenes;
+  if (scenes[0]?.background) {
+    state.project.background = scenes[0].background;
+  }
   state.activeSceneIndex = 0;
   state.playElapsed = 0;
   scheduleAutoSave();
   renderAllPanels();
   updateTimecodeUI();
-  showToast(`Created ${scenes.length} editable scenes`);
+  showToast(`Auto-Director built ${scenes.length} varied scenes!`);
+}
+
+function randomizeEntireVideo() {
+  if (!state.project.scenes || state.project.scenes.length === 0) {
+    generateScenesFromScript();
+    return;
+  }
+  stopPlayback();
+  state.project.scenes = autoRandomizeScenes(state.project.scenes);
+  const act = getActiveScene();
+  if (act?.background) {
+    state.project.background = act.background;
+  }
+  state.playElapsed = 0;
+  scheduleAutoSave();
+  renderAllPanels();
+  updateTimecodeUI();
+  showToast(`Shuffled ${state.project.scenes.length} scenes (cast, backgrounds & props)!`);
 }
 
 function renderScenesTab() {
@@ -458,8 +477,8 @@ function renderFxPanel() {
   ).join('');
   bgGrid.querySelectorAll('[data-bg]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.project.background = btn.dataset.bg;
-      if (sc) sc.background = null; // keep project background consistent
+      if (sc) sc.background = btn.dataset.bg;
+      else state.project.background = btn.dataset.bg;
       scheduleAutoSave();
       renderFxPanel();
       renderCast();
@@ -972,6 +991,8 @@ function bindEvents() {
   });
 
   $('#btn-generate-scenes').addEventListener('click', generateScenesFromScript);
+  $('#btn-auto-randomize').addEventListener('click', randomizeEntireVideo);
+  $('#btn-scenes-randomize')?.addEventListener('click', randomizeEntireVideo);
   $('#btn-sync-all').addEventListener('click', () => {
     state.project.scenes.forEach((sc) => {
       sc.duration = estimateSpeechDuration(sc.text, state.project.ttsSpeed);
