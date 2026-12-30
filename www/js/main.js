@@ -513,7 +513,7 @@ function renderFxPanel() {
   const envChips = $('#bg-env-chips');
   if (envChips) {
     envChips.innerHTML = [
-      { id: 'all', short: 'All (100)' },
+      { id: 'all', short: `All (${BACKGROUNDS.length})` },
       ...BASE_ENVIRONMENTS,
     ]
       .map(
@@ -528,7 +528,7 @@ function renderFxPanel() {
     });
   }
 
-  // Filter all 100 backgrounds
+  // Filter all backgrounds
   const filteredBgs = BACKGROUNDS.filter((bg) => {
     const matchEnv = envFilter === 'all' || bg.envId === envFilter;
     const matchTheme = themeFilter === 'all' || bg.themeId === themeFilter;
