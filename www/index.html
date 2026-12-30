@@ -175,7 +175,15 @@
           <!-- FX: Backgrounds, Camera, Props, Captions, BGM Tab -->
           <div class="tab-pane" id="pane-fx">
             <div class="panel-section">
-              <span class="field-label">Background Preset</span>
+              <div class="section-head-inline">
+                <span class="field-label" id="bg-count-label">Backgrounds (100)</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-random-bg" title="Pick random scene from 100 backgrounds">🎲 Random</button>
+              </div>
+              <div class="bg-filter-bar">
+                <input type="search" id="bg-search" class="input input-sm" placeholder="Search 100 backgrounds (cafe, rain, village...)" />
+                <select id="bg-theme-filter" class="select" style="padding:6px 8px;font-size:12px;"></select>
+              </div>
+              <div class="chip-scroll" id="bg-env-chips" style="margin-bottom:8px;"></div>
               <div class="bg-grid" id="bg-grid"></div>
             </div>
 

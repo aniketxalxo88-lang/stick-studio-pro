@@ -22,6 +22,7 @@ export const EXPRESSIONS = [
   { id: 'auto', label: 'Auto' },
   { id: 'neutral', label: 'Neutral' },
   { id: 'laughing', label: 'Laughing' },
+  { id: 'thinking', label: 'Thinking' },
   { id: 'angry', label: 'Angry' },
   { id: 'shocked', label: 'Shocked' },
   { id: 'smug', label: 'Smug' },

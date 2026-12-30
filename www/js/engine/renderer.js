@@ -57,74 +57,6 @@ function configureCrispContext(ctx) {
 }
 
 /**
- * Adds soft cinematic ambient lighting and subtle background-matched vignette overlays.
- */
-function drawAmbientLighting(ctx, w, h, bgId, time) {
-  ctx.save();
-  const maxR = Math.max(w, h) * 0.78;
-  const breathe = 0.92 + Math.sin(time * 1.1) * 0.08;
-
-  if (bgId === 'cozy-cafe') {
-    const warm = ctx.createRadialGradient(w * 0.5, h * 0.14, w * 0.05, w * 0.5, h * 0.35, maxR * 0.9);
-    warm.addColorStop(0, `rgba(255, 224, 140, ${0.22 * breathe})`);
-    warm.addColorStop(0.55, 'rgba(255, 190, 110, 0.06)');
-    warm.addColorStop(1, 'rgba(58, 32, 16, 0.24)');
-    ctx.fillStyle = warm;
-    ctx.fillRect(0, 0, w, h);
-  } else if (bgId === 'purple-neon-bedroom') {
-    // Pink/magenta rim top-left + cyan rim right
-    const pinkRim = ctx.createRadialGradient(w * 0.18, h * 0.08, 10, w * 0.18, h * 0.28, maxR * 0.8);
-    pinkRim.addColorStop(0, `rgba(232, 121, 249, ${0.24 * breathe})`);
-    pinkRim.addColorStop(1, 'rgba(232, 121, 249, 0)');
-    ctx.fillStyle = pinkRim;
-    ctx.fillRect(0, 0, w, h);
-
-    const cyanRim = ctx.createRadialGradient(w * 0.84, h * 0.32, 10, w * 0.84, h * 0.32, maxR * 0.65);
-    cyanRim.addColorStop(0, `rgba(34, 211, 238, ${0.15 * breathe})`);
-    cyanRim.addColorStop(1, 'rgba(34, 211, 238, 0)');
-    ctx.fillStyle = cyanRim;
-    ctx.fillRect(0, 0, w, h);
-
-    const vig = ctx.createRadialGradient(w * 0.5, h * 0.45, Math.min(w, h) * 0.28, w * 0.5, h * 0.5, maxR);
-    vig.addColorStop(0, 'rgba(15, 10, 32, 0)');
-    vig.addColorStop(1, 'rgba(10, 6, 24, 0.36)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, w, h);
-  } else if (bgId === 'car-interior') {
-    const sunFlare = ctx.createRadialGradient(w * 0.5, h * 0.12, 8, w * 0.5, h * 0.25, maxR * 0.85);
-    sunFlare.addColorStop(0, `rgba(255, 250, 220, ${0.22 * breathe})`);
-    sunFlare.addColorStop(0.6, 'rgba(186, 230, 253, 0.04)');
-    sunFlare.addColorStop(1, 'rgba(15, 23, 42, 0.28)');
-    ctx.fillStyle = sunFlare;
-    ctx.fillRect(0, 0, w, h);
-  } else if (bgId === 'modern-bathroom') {
-    const bounce = ctx.createRadialGradient(w * 0.5, h * 0.1, 8, w * 0.5, h * 0.4, maxR);
-    bounce.addColorStop(0, 'rgba(255, 255, 255, 0.2)');
-    bounce.addColorStop(0.6, 'rgba(204, 251, 241, 0.02)');
-    bounce.addColorStop(1, 'rgba(14, 116, 144, 0.18)');
-    ctx.fillStyle = bounce;
-    ctx.fillRect(0, 0, w, h);
-  } else if (bgId === 'sunny-street') {
-    const golden = ctx.createRadialGradient(w * 0.84, h * 0.16, 12, w * 0.72, h * 0.25, maxR);
-    golden.addColorStop(0, `rgba(254, 240, 138, ${0.28 * breathe})`);
-    golden.addColorStop(0.55, 'rgba(253, 224, 71, 0.05)');
-    golden.addColorStop(1, 'rgba(12, 74, 110, 0.16)');
-    ctx.fillStyle = golden;
-    ctx.fillRect(0, 0, w, h);
-  } else {
-    // office-desk daylight beam
-    const day = ctx.createRadialGradient(w * 0.15, h * 0.18, 10, w * 0.4, h * 0.4, maxR);
-    day.addColorStop(0, 'rgba(255, 248, 220, 0.22)');
-    day.addColorStop(0.6, 'rgba(255, 248, 220, 0)');
-    day.addColorStop(1, 'rgba(30, 41, 59, 0.18)');
-    ctx.fillStyle = day;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  ctx.restore();
-}
-
-/**
  * Renders one full frame of the active scene onto a 2D Canvas context
  * using canonical logical dimensions (w, h). Callers may apply DPR scaling via ctx.setTransform().
  */
@@ -165,8 +97,9 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
   ctx.scale(cam.scale, cam.scale);
   ctx.translate(-w / 2, -h / 2);
 
-  // 1. Rich Illustrated Cartoon Background
-  drawBackground(ctx, w, h, bgId, globalTime);
+  // 1. Rich Illustrated Cartoon Background (10 envs × 10 themes + multi-layer parallax + live particles/rays)
+  const parallaxX = isThumbnail ? 0 : cam.tx * 1.4 + Math.sin(progress * Math.PI) * 10 - 5;
+  drawBackground(ctx, w, h, bgId, globalTime, parallaxX);
 
   if (scene) {
     // 2. Storytime Props (with subtle contact shadows)
@@ -276,11 +209,6 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
   }
 
   ctx.restore(); // end camera transform
-
-  // 4. Soft Ambient Lighting & Background-Matched Vignette Overlay
-  if (!isThumbnail) {
-    drawAmbientLighting(ctx, w, h, bgId, globalTime);
-  }
 
   // 5. Crisp YouTube-style bottom captions (screen-locked, unaffected by camera pan/zoom)
   if (!isThumbnail && project.showCaptions && scene?.text) {

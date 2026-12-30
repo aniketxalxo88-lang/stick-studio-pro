@@ -1179,6 +1179,11 @@ function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, ba
     ctx.lineTo(lx + r * 0.17, browY + r * 0.03);
     ctx.moveTo(rx - r * 0.17, browY - r * 0.02);
     ctx.lineTo(rx + r * 0.18, browY - r * 0.1);
+  } else if (expr === 'thinking') {
+    ctx.moveTo(lx - r * 0.17, browY - r * 0.02);
+    ctx.lineTo(lx + r * 0.17, browY + r * 0.05);
+    ctx.moveTo(rx - r * 0.17, browY - r * 0.08);
+    ctx.quadraticCurveTo(rx, browY - r * 0.15, rx + r * 0.17, browY - r * 0.06);
   } else if (expr === 'laughing') {
     ctx.moveTo(lx - r * 0.17, browY - r * 0.02);
     ctx.quadraticCurveTo(lx, browY - r * 0.12, lx + r * 0.17, browY - r * 0.02);

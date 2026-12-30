@@ -1,61 +1,12 @@
-export const BACKGROUNDS = [
-  {
-    id: 'cozy-cafe',
-    name: 'Cozy Cafe',
-    isDark: false,
-    defaultInk: '#111317',
-    captionBase: 'light',
-    swatch: 'linear-gradient(135deg,#FDE68A,#D97706)',
-  },
-  {
-    id: 'car-interior',
-    name: 'Car Interior',
-    isDark: false,
-    defaultInk: '#111317',
-    captionBase: 'light',
-    swatch: 'linear-gradient(135deg,#60A5FA,#374151)',
-  },
-  {
-    id: 'purple-neon-bedroom',
-    name: 'Purple Neon Room',
-    isDark: true,
-    defaultInk: '#111317',
-    captionBase: 'light',
-    swatch: 'linear-gradient(135deg,#7C3AED,#1E1B4B)',
-  },
-  {
-    id: 'modern-bathroom',
-    name: 'Modern Bathroom',
-    isDark: false,
-    defaultInk: '#111317',
-    captionBase: 'dark',
-    swatch: 'linear-gradient(135deg,#CCFBF1,#38BDF8)',
-  },
-  {
-    id: 'office-desk',
-    name: 'Office / Class',
-    isDark: false,
-    defaultInk: '#111317',
-    captionBase: 'dark',
-    swatch: 'linear-gradient(135deg,#FEF3C7,#93C5FD)',
-  },
-  {
-    id: 'sunny-street',
-    name: 'Sunny Street',
-    isDark: false,
-    defaultInk: '#111317',
-    captionBase: 'light',
-    swatch: 'linear-gradient(135deg,#38BDF8,#4ADE80)',
-  },
-];
+import {
+  BACKGROUND_CATALOG,
+  BASE_ENVIRONMENTS,
+  ATMOSPHERE_THEMES,
+  LEGACY_BG_MAP,
+} from './backgroundsCatalog.js';
 
-// Graceful legacy background ID mapping for older auto-saved projects
-export const LEGACY_BG_MAP = {
-  whiteboard: 'office-desk',
-  'dark-neon': 'purple-neon-bedroom',
-  'slate-blackboard': 'office-desk',
-  'warm-paper': 'cozy-cafe',
-};
+export const BACKGROUNDS = BACKGROUND_CATALOG;
+export { BASE_ENVIRONMENTS, ATMOSPHERE_THEMES, LEGACY_BG_MAP };
 
 export const CAMERA_MOTIONS = [
   { id: 'auto', label: 'Auto Motion' },
@@ -119,7 +70,7 @@ export const SAMPLE_SCRIPTS = [
     id: 'cafe-story-en',
     label: 'Cafe Storytime (EN)',
     aspect: '16:9',
-    background: 'cozy-cafe',
+    background: 'cozy-cafe__sunny',
     script: `So there I was, sipping my morning coffee at this cozy cafe, checking my phone when my boss texted me!
 Wait a second — why did he send a crying emoji AND a picture of a cash stack at eight in the morning?
 Turns out we accidentally won the biggest client of the year and everyone in the office started freaking out!
@@ -130,7 +81,7 @@ Now I am cruising down the sunny street feeling like a total legend.`,
     id: 'dialogue-en',
     label: '2-Char Comedy (EN)',
     aspect: '9:16',
-    background: 'purple-neon-bedroom',
+    background: 'gaming-studio__cyberpunk',
     script: `Student: Bro, why are you drying your gaming controller with a hairdryer at two in the morning?!
 Coder: Relax! I spilled my coffee on it during the final boss fight and I am panicking!
 Student: You realize water plus electricity equals disaster, right?
@@ -142,7 +93,7 @@ Coder: Deal! loser buys pizza tomorrow.`,
     id: 'motivation-hi',
     label: 'Hindi Story / Short (HI)',
     aspect: '9:16',
-    background: 'sunny-street',
+    background: 'village-road__sunset',
     script: `क्या आपने कभी सोचा है कि सफल लोग हर दिन क्या अलग करते हैं? वे बड़े सपने देखने के साथ-साथ छोटे कदम रोज़ उठाते हैं।
 जब हम सिर्फ सही समय का इंतज़ार करते हैं, तो समय हमारे हाथ से निकल जाता है। आज शुरू किया गया छोटा प्रयास कल बड़ी कामयाबी बनता है!
 अपने लक्ष्य को साफ लिखें और हर सुबह उस पर काम करें। मुश्किलें आएंगी, लेकिन रुकना नहीं है।
@@ -152,7 +103,7 @@ Coder: Deal! loser buys pizza tomorrow.`,
     id: 'comedy-bho',
     label: 'Bhojpuri Comedy (BHO)',
     aspect: '9:16',
-    background: 'cozy-cafe',
+    background: 'cozy-cafe__festive',
     script: `अरे भाई! का हाल बा? सुबह-सुबह ई कैफे में चाय पी के हम आपन फोन चेक करत रहनी ह!
 अचानक बॉस के मैसेज आइल आ ओहमें पैसा के गड्डी के फोटो रहे! हम त हँसते-हँसते गिरिए गइनी!
 पता चलल कि हमनी के सबसे बड़का क्लाइंट मिल गइल बा, अब सब लोग जश्न मनावत बाड़न!
@@ -166,7 +117,7 @@ export function createDefaultProject(aspect = '16:9') {
     title: 'Untitled Cartoon Video',
     updatedAt: Date.now(),
     aspect, // '16:9' | '9:16'
-    background: 'cozy-cafe',
+    background: 'cozy-cafe__sunny',
     captionStyle: 'youtube-yellow',
     showCaptions: true,
     inkColor: 'auto', // 'auto' or hex

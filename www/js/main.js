@@ -2,6 +2,8 @@
 
 import {
   BACKGROUNDS,
+  BASE_ENVIRONMENTS,
+  ATMOSPHERE_THEMES,
   CAMERA_MOTIONS,
   PROPS,
   CAPTION_STYLES,
@@ -463,27 +465,111 @@ function renderCast() {
 
 function renderFxPanel() {
   const sc = getActiveScene();
-  const activeBg = normalizeBgId(sc?.background || state.project.background || 'cozy-cafe');
+  const activeBg = normalizeBgId(sc?.background || state.project.background || 'cozy-cafe__sunny');
+  const envFilter = state.bgEnvFilter || 'all';
+  const themeFilter = state.bgThemeFilter || 'all';
+  const q = (state.bgSearch || '').trim().toLowerCase();
 
-  // Backgrounds
-  const bgGrid = $('#bg-grid');
-  bgGrid.innerHTML = BACKGROUNDS.map(
-    (bg) => `
-      <button type="button" class="bg-card ${activeBg === bg.id ? 'active' : ''}" data-bg="${bg.id}">
-        <span class="bg-swatch" style="background:${bg.swatch}"></span>
-        <span>${bg.name}</span>
-      </button>
-    `
-  ).join('');
-  bgGrid.querySelectorAll('[data-bg]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (sc) sc.background = btn.dataset.bg;
-      else state.project.background = btn.dataset.bg;
+  // Populate Theme filter select once
+  const themeSel = $('#bg-theme-filter');
+  if (themeSel && themeSel.options.length === 0) {
+    themeSel.innerHTML =
+      `<option value="all">All Themes</option>` +
+      ATMOSPHERE_THEMES.map((t) => `<option value="${t.id}">${t.name}</option>`).join('');
+    themeSel.addEventListener('change', (e) => {
+      state.bgThemeFilter = e.target.value;
+      renderFxPanel();
+    });
+  }
+  if (themeSel) themeSel.value = themeFilter;
+
+  // Bind search input once
+  const bgSearch = $('#bg-search');
+  if (bgSearch && !bgSearch.dataset.bound) {
+    bgSearch.dataset.bound = '1';
+    bgSearch.addEventListener('input', (e) => {
+      state.bgSearch = e.target.value;
+      renderFxPanel();
+    });
+  }
+
+  // Bind Random BG button once
+  const randBgBtn = $('#btn-random-bg');
+  if (randBgBtn && !randBgBtn.dataset.bound) {
+    randBgBtn.dataset.bound = '1';
+    randBgBtn.addEventListener('click', () => {
+      const cur = getActiveScene();
+      const pick = BACKGROUNDS[Math.floor(Math.random() * BACKGROUNDS.length)];
+      if (cur) cur.background = pick.id;
+      else state.project.background = pick.id;
       scheduleAutoSave();
       renderFxPanel();
       renderCast();
+      showToast(`Scene BG: ${pick.name}`);
     });
+  }
+
+  // Environment category chips
+  const envChips = $('#bg-env-chips');
+  if (envChips) {
+    envChips.innerHTML = [
+      { id: 'all', short: 'All (100)' },
+      ...BASE_ENVIRONMENTS,
+    ]
+      .map(
+        (env) => `<button type="button" class="chip ${envFilter === env.id ? 'active' : ''}" data-bg-env="${env.id}">${env.short}</button>`
+      )
+      .join('');
+    envChips.querySelectorAll('[data-bg-env]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.bgEnvFilter = btn.dataset.bgEnv;
+        renderFxPanel();
+      });
+    });
+  }
+
+  // Filter all 100 backgrounds
+  const filteredBgs = BACKGROUNDS.filter((bg) => {
+    const matchEnv = envFilter === 'all' || bg.envId === envFilter;
+    const matchTheme = themeFilter === 'all' || bg.themeId === themeFilter;
+    const matchQ = !q || bg.name.toLowerCase().includes(q) || bg.envName.toLowerCase().includes(q) || bg.themeName.toLowerCase().includes(q);
+    return matchEnv && matchTheme && matchQ;
   });
+
+  const countLabel = $('#bg-count-label');
+  if (countLabel) {
+    countLabel.textContent = filteredBgs.length === BACKGROUNDS.length
+      ? `Backgrounds (${BACKGROUNDS.length})`
+      : `Backgrounds (${filteredBgs.length} / ${BACKGROUNDS.length})`;
+  }
+
+  const bgGrid = $('#bg-grid');
+  if (filteredBgs.length === 0) {
+    bgGrid.innerHTML = `<p class="hint-text" style="grid-column:1/-1;margin:6px 0;">No backgrounds match your filter.</p>`;
+  } else {
+    bgGrid.innerHTML = filteredBgs
+      .map(
+        (bg) => `
+          <button type="button" class="bg-card ${activeBg === bg.id ? 'active' : ''}" data-bg="${bg.id}" title="${escapeAttr(bg.envName + ' — ' + bg.themeName)}">
+            <span class="bg-swatch" style="background:${bg.swatch}"></span>
+            <span class="bg-card-meta">
+              <strong>${escapeHtml(bg.envName)}</strong>
+              <small>${escapeHtml(bg.themeName)}</small>
+            </span>
+          </button>
+        `
+      )
+      .join('');
+    bgGrid.querySelectorAll('[data-bg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (sc) sc.background = btn.dataset.bg;
+        else state.project.background = btn.dataset.bg;
+        scheduleAutoSave();
+        renderFxPanel();
+        renderCast();
+      });
+    });
+  }
 
   // Camera motion
   const activeCam = sc?.cameraMotion || 'auto';

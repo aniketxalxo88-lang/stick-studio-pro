@@ -893,35 +893,87 @@ button {
   color: var(--text);
 }
 
-/* FX Tab Grid */
+/* FX Tab 100-Background Library Grid */
+.bg-filter-bar {
+  display: grid;
+  grid-template-columns: 1fr 132px;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
 .bg-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  gap: 7px;
+  max-height: 236px;
+  overflow-y: auto;
+  padding-right: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.bg-grid::-webkit-scrollbar {
+  width: 5px;
+}
+
+.bg-grid::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
 }
 
 .bg-card {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 7px 8px;
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1.5px solid var(--border);
-  font-size: 12px;
-  font-weight: 600;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.bg-card:hover {
+  border-color: var(--border-strong);
 }
 
 .bg-card.active {
   border-color: var(--accent);
+  background: #232833;
 }
 
 .bg-swatch {
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
   flex-shrink: 0;
+}
+
+.bg-card-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bg-card-meta strong {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+
+.bg-card-meta small {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
 }
 
 .prop-grid {
