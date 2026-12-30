@@ -28,74 +28,115 @@ export function getSampleTextForLang(lang = 'en-US') {
   return 'Welcome to StickStudio Pro! Your voiceover sounds crisp and ready.';
 }
 
-// Exact voice presets per character archetype so two characters talking back-to-back
-// always sound clearly distinct on both Android native TTS and Web Speech API (hi-IN / bho-IN / en-IN).
+export function getRoleSampleText(role = 'boy', lang = 'hi-IN') {
+  const l = String(lang || 'hi-IN').toLowerCase();
+  const isBho = l.startsWith('bho');
+  const isHi = l.startsWith('hi') || isBho;
+  if (role === 'old-man') {
+    if (isBho) return 'अरे बेटा, ज़िन्दगी में हमेशा धैर्य आ समझदारी से काम लेवे के चाहीं।';
+    if (isHi) return 'अरे बेटा, ज़िन्दगी में हमेशा धैर्य और समझदारी से काम लेना चाहिए।';
+    return 'Take your time, my child. Patience and wisdom always win in the end.';
+  }
+  if (role === 'girl') {
+    if (isBho) return 'अरे वाह! आज के वीडियो त बहुत सुंदर आ मज़ेदार लगत बा!';
+    if (isHi) return 'अरे वाह! आज की कहानी तो बहुत प्यारी और मज़ेदार लग रही है!';
+    return 'Oh wow! This story looks so natural, lively, and super fun to watch!';
+  }
+  // Young Boy / Hero
+  if (isBho) return 'नमस्कार दोस्त! चल जा आज एगो कमाल के कहानी देखल जाव!';
+  if (isHi) return 'नमस्ते दोस्त! चलिए आज एक कमाल की कहानी साथ मिलकर देखते हैं!';
+  return 'Hey friend! Let us check out an awesome story together right now!';
+}
+
+// Natural, realistic human voice presets (NO extreme robotic pitch shifting!)
+// Pitch kept safely within 0.88–1.10 and rate within 0.84–1.04, paired automatically
+// with Neural / Natural Male & Female voices (Madhur / Swara / Google हिन्दी).
 export const CHARACTER_VOICE_PROFILES = {
-  // Hero / Young Man: pitch 1.0, rate 0.95
-  'classic-man':    { label: 'Hero / Young Man', pitch: 1.00, rate: 0.95, gender: 'male' },
-  'superhero':      { label: 'Heroic Deep',      pitch: 0.94, rate: 0.96, gender: 'male' },
-  'athlete':        { label: 'Young Energetic',  pitch: 1.02, rate: 1.00, gender: 'male' },
-  'coder-gamer':    { label: 'Young Gamer',      pitch: 1.06, rate: 1.00, gender: 'male' },
-  'scientist':      { label: 'Sharp Scholar',    pitch: 1.04, rate: 0.95, gender: 'male' },
-  'chef':           { label: 'Cheerful Chef',    pitch: 1.03, rate: 0.96, gender: 'male' },
-  'office-worker':  { label: 'Young Man',        pitch: 0.98, rate: 0.95, gender: 'male' },
-  'ninja':          { label: 'Stealth Low',      pitch: 0.86, rate: 0.90, gender: 'male' },
-  'robot':          { label: 'Robo Crisp',       pitch: 0.96, rate: 0.94, gender: 'neutral' },
+  // Young Boy / Hero (लड़का): Natural male, pitch 1.02, rate 0.98
+  'classic-man':    { label: 'Young Man · Natural', pitch: 1.02, rate: 0.98, gender: 'male' },
+  'student':        { label: 'Young Boy · Natural', pitch: 1.02, rate: 0.98, gender: 'male' },
+  'office-worker':  { label: 'Young Man · Calm',    pitch: 1.00, rate: 0.96, gender: 'male' },
+  'athlete':        { label: 'Young Hero · Active', pitch: 1.03, rate: 1.00, gender: 'male' },
+  'coder-gamer':    { label: 'Young Boy · Crisp',   pitch: 1.04, rate: 1.00, gender: 'male' },
+  'scientist':      { label: 'Man · Clear',         pitch: 1.00, rate: 0.95, gender: 'male' },
+  'chef':           { label: 'Man · Warm',          pitch: 1.01, rate: 0.96, gender: 'male' },
+  'superhero':      { label: 'Hero · Steady',       pitch: 0.97, rate: 0.95, gender: 'male' },
+  'robot':          { label: 'Balanced Voice',      pitch: 0.96, rate: 0.94, gender: 'neutral' },
 
-  // Villain / Boss / Seth: pitch 0.78, rate 0.88 (deep, heavy)
-  'shadow-villain': { label: 'Deep Villain',     pitch: 0.78, rate: 0.88, gender: 'male' },
-  'ceo-boss':       { label: 'Heavy Boss',       pitch: 0.78, rate: 0.88, gender: 'male' },
-  'rich-investor':  { label: 'Seth / Rich',      pitch: 0.78, rate: 0.88, gender: 'male' },
-  'police-officer': { label: 'Command Officer',  pitch: 0.82, rate: 0.90, gender: 'male' },
+  // Old Man / Elder (बुढ़ा / दादा / सेठ / बॉस): Natural male, pitch 0.88, rate 0.84
+  'grandpa':        { label: 'Old Man · Calm',      pitch: 0.88, rate: 0.84, gender: 'male' },
+  'professor':      { label: 'Elder · Wise',        pitch: 0.88, rate: 0.84, gender: 'male' },
+  'shopkeeper':     { label: 'Elder · Friendly',    pitch: 0.90, rate: 0.86, gender: 'male' },
+  'rich-investor':  { label: 'Seth · Deep Calm',    pitch: 0.88, rate: 0.84, gender: 'male' },
+  'ceo-boss':       { label: 'Boss · Measured',     pitch: 0.88, rate: 0.86, gender: 'male' },
+  'shadow-villain': { label: 'Villain · Deep',      pitch: 0.88, rate: 0.84, gender: 'male' },
+  'police-officer': { label: 'Officer · Firm',      pitch: 0.90, rate: 0.88, gender: 'male' },
+  'ninja':          { label: 'Low Calm Male',       pitch: 0.90, rate: 0.88, gender: 'male' },
 
-  // Kid / Boy: pitch 1.28, rate 1.05 (younger, lively)
-  'kid':            { label: 'Lively Kid',       pitch: 1.28, rate: 1.05, gender: 'female' },
-  'student':        { label: 'Young Boy',        pitch: 1.28, rate: 1.05, gender: 'male' },
+  // Girl / Woman (लड़की / औरत): Natural female, pitch 1.02, rate 0.95
+  'woman':          { label: 'Woman · Natural',     pitch: 1.02, rate: 0.95, gender: 'female' },
+  'support-agent':  { label: 'Girl · Natural',      pitch: 1.03, rate: 0.96, gender: 'female' },
+  'doctor':         { label: 'Woman · Gentle',      pitch: 1.00, rate: 0.93, gender: 'female' },
+  'neon-cyberpunk': { label: 'Girl · Bright',       pitch: 1.04, rate: 0.97, gender: 'female' },
 
-  // Woman / Girl: pitch 1.22, rate 0.92; Grandma: pitch 1.12, rate 0.92
-  'woman':          { label: 'Warm Woman',       pitch: 1.22, rate: 0.92, gender: 'female' },
-  'support-agent':  { label: 'Crisp Girl',       pitch: 1.24, rate: 0.93, gender: 'female' },
-  'doctor':         { label: 'Calm Female',      pitch: 1.18, rate: 0.92, gender: 'female' },
-  'neon-cyberpunk': { label: 'Cyber Girl',       pitch: 1.22, rate: 0.96, gender: 'female' },
-  'ghost':          { label: 'Eerie Soft',       pitch: 1.26, rate: 0.84, gender: 'female' },
-  'grandma':        { label: 'Grandma',          pitch: 1.12, rate: 0.92, gender: 'female' },
+  // Old Woman / Grandma (दादी / बुढ़िया): Natural female, pitch 0.92, rate 0.84
+  'grandma':        { label: 'Grandma · Soft',      pitch: 0.92, rate: 0.84, gender: 'female' },
+  'ghost':          { label: 'Soft Whisper',        pitch: 0.94, rate: 0.85, gender: 'female' },
 
-  // Old Man / Elder: pitch 0.85, rate 0.86
-  'grandpa':        { label: 'Elder / Grandpa',  pitch: 0.85, rate: 0.86, gender: 'male' },
-  'professor':      { label: 'Wise Elder',       pitch: 0.85, rate: 0.86, gender: 'male' },
-  'shopkeeper':     { label: 'Elder Uncle',      pitch: 0.88, rate: 0.88, gender: 'male' },
+  // Kid (बच्चा): Natural female/male, pitch 1.10, rate 1.02
+  'kid':            { label: 'Kid · Lively',        pitch: 1.10, rate: 1.02, gender: 'female' },
 };
 
 export function getCharacterVoiceProfile(charId, slotIndex = 0, expression = 'neutral') {
-  const base = CHARACTER_VOICE_PROFILES[charId] || { label: 'Standard', pitch: 1.0, rate: 0.95, gender: 'neutral' };
-  // Slight deterministic voice offset per slot so even similar characters clearly sound distinct back-to-back
-  const slotOffset = (slotIndex % 4) * 0.03 * (slotIndex % 2 === 1 ? 1 : -1);
+  const base = CHARACTER_VOICE_PROFILES[charId] || { label: 'Natural Voice', pitch: 1.0, rate: 0.95, gender: 'neutral' };
+  // Very subtle per-slot nuance (never distorting into robotic range!)
+  const slotOffset = slotIndex === 0 ? 0 : (slotIndex % 2 === 1 ? 0.015 : -0.015);
   let pitch = base.pitch + slotOffset;
   let rate = base.rate;
 
-  // Emotion voice modulation (angry = punchier, happy = lively, shocked = faster, sad = softer/slower)
+  // Subtle human emotion cadence (never extreme pitch shifts)
   if (expression === 'angry' || expression === 'shouting') {
-    rate *= 1.07;
-    pitch = base.pitch < 0.85 ? pitch * 0.95 : pitch * 1.06;
+    rate += 0.04;
+    pitch += base.pitch < 0.93 ? -0.01 : 0.02;
   } else if (expression === 'laughing' || expression === 'happy') {
-    rate *= 1.05;
-    pitch *= 1.05;
+    rate += 0.03;
+    pitch += 0.02;
   } else if (expression === 'shocked') {
-    rate *= 1.08;
-    pitch *= 1.08;
+    rate += 0.04;
+    pitch += 0.03;
   } else if (expression === 'sad') {
-    rate *= 0.90;
-    pitch *= 0.95;
+    rate -= 0.03;
+    pitch -= 0.02;
   } else if (expression === 'thinking') {
-    rate *= 0.94;
+    rate -= 0.02;
   }
 
   return {
     label: base.label,
     gender: base.gender,
-    pitch: Math.round(Math.max(0.62, Math.min(1.65, pitch)) * 100) / 100,
-    rate: Math.round(Math.max(0.75, Math.min(1.38, rate)) * 100) / 100,
+    // Strict human-like natural bounds (no robotic distortion)
+    pitch: Math.round(Math.max(0.88, Math.min(1.10, pitch)) * 100) / 100,
+    rate: Math.round(Math.max(0.84, Math.min(1.04, rate)) * 100) / 100,
   };
+}
+
+export function getVoiceQualityTag(voice) {
+  const name = String(voice?.name || '').toLowerCase();
+  if (name.includes('natural')) return 'Natural';
+  if (name.includes('neural') || name.includes('wavenet')) return 'Neural';
+  if (name.includes('google')) return 'Google';
+  return 'Local';
+}
+
+export function detectVoiceGender(voice) {
+  const name = String(voice?.name || '').toLowerCase();
+  if (/(swara|neerja|ananya|kavya|heera|kalpana|lekha|veena|aditi|aria|jenny|zira|samantha|victoria|karen|tessa|female|woman|girl|hi-in-x-hia|hi-in-x-hie)/i.test(name)) {
+    return 'female';
+  }
+  if (/(madhur|prabhat|rishi|hemant|kunal|rehaan|madhuronline|david|mark|alex|daniel|guy|fred|male|man|boy|hi-in-x-hid|hi-in-x-hic)/i.test(name)) {
+    return 'male';
+  }
+  return 'unknown';
 }
 
 class TtsService {
@@ -186,6 +227,28 @@ class TtsService {
     this.listeners.forEach((cb) => cb(sorted));
   }
 
+  scoreVoiceQuality(voice) {
+    const n = String(voice?.name || '').toLowerCase();
+    const l = String(voice?.lang || '').toLowerCase().replace('_', '-');
+    let score = 0;
+    // Language affinity
+    if (l.startsWith('bho')) score += 120;
+    else if (l === 'hi-in' || l.startsWith('hi-')) score += 110;
+    else if (l.startsWith('hi')) score += 100;
+    else if (l === 'en-in') score += 80;
+    else if (l.startsWith('en')) score += 60;
+    // Neural / Natural human-like priority (Edge & Chrome best voices first!)
+    if (n.includes('madhur') && n.includes('natural')) score += 95;
+    if (n.includes('swara') && n.includes('natural')) score += 95;
+    if (n.includes('online (natural)') || n.includes('natural')) score += 85;
+    else if (n.includes('neural') || n.includes('wavenet')) score += 75;
+    else if (n.includes('google') && (n.includes('हिन्दी') || n.includes('hindi') || l.startsWith('hi'))) score += 70;
+    else if (n.includes('google')) score += 45;
+    // Penalize generic local robotic voices when online neural voices exist
+    if (voice?.localService === false) score += 15;
+    return score;
+  }
+
   getSortedVoices(preferredLang = '') {
     const all = this.voices || [];
     const prefix = preferredLang ? preferredLang.slice(0, 3).toLowerCase().replace('-', '') : '';
@@ -198,10 +261,7 @@ class TtsService {
       : all;
     const pool = filtered.length > 0 ? filtered : all;
     return [...pool].sort((a, b) => {
-      const al = (a.lang || '').toLowerCase();
-      const bl = (b.lang || '').toLowerCase();
-      const score = (l) => (l.startsWith('bho') ? 0 : l.startsWith('hi') ? 1 : l.startsWith('en-in') ? 2 : l.startsWith('en') ? 3 : 4);
-      const diff = score(al) - score(bl);
+      const diff = this.scoreVoiceQuality(b) - this.scoreVoiceQuality(a);
       if (diff !== 0) return diff;
       return (a.name || '').localeCompare(b.name || '');
     });
@@ -330,10 +390,8 @@ class TtsService {
       if (exact) return exact;
     }
     const norm = (s) => String(s || '').toLowerCase().replace('_', '-');
-    const isFemaleVoice = (v) => /(female|woman|girl|swara|heera|kalpana|lekha|veena|aditi|neerja|zira|samantha|victoria|karen|tessa|aria|jenny|hi-in-x-hia|hi-in-x-hie)/i.test(norm(v.name));
-    const isMaleVoice = (v) => /(male|man|rishi|prabhat|madhur|david|mark|alex|daniel|fred|guy|hi-in-x-hid|hi-in-x-hic)/i.test(norm(v.name));
 
-    // Build candidate language pool first
+    // Build candidate language pool first and SORT by neural/natural quality (Madhur / Swara / Google हिन्दी first!)
     let langPool = [];
     if (this.isIndicLang(lang)) {
       const isBho = String(lang).toLowerCase().startsWith('bho');
@@ -349,19 +407,25 @@ class TtsService {
       langPool = all.filter((v) => norm(v.lang).startsWith(prefix));
     }
 
+    langPool.sort((a, b) => this.scoreVoiceQuality(b) - this.scoreVoiceQuality(a));
+
     if (langPool.length > 0) {
+      // ALWAYS search inside highest-quality tier first (Natural/Neural/Google) so we NEVER
+      // pick a robotic local desktop voice (like Hemant Desktop) over Google हिन्दी / Madhur / Swara!
+      const topQuality = this.scoreVoiceQuality(langPool[0]);
+      const topTier = langPool.filter((v) => this.scoreVoiceQuality(v) >= topQuality - 25);
+
       if (genderHint === 'female') {
-        const fem = langPool.find(isFemaleVoice);
+        const fem = topTier.find((v) => detectVoiceGender(v) === 'female');
         if (fem) return fem;
       } else if (genderHint === 'male') {
-        const mal = langPool.find(isMaleVoice);
+        const mal = topTier.find((v) => detectVoiceGender(v) === 'male');
         if (mal) return mal;
       }
-      // If multiple voices exist for this language, alternate by slotIndex so speakers sound distinct
-      if (langPool.length >= 2) {
-        return langPool[slotIndex % langPool.length];
+      if (topTier.length >= 2) {
+        return topTier[slotIndex % topTier.length];
       }
-      return langPool[0];
+      return topTier[0];
     }
 
     if (this.isIndicLang(lang)) {
@@ -382,6 +446,10 @@ class TtsService {
 
   stop() {
     this.speaking = false;
+    if (this._meterRaf) {
+      cancelAnimationFrame(this._meterRaf);
+      this._meterRaf = null;
+    }
     if ('speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -414,12 +482,127 @@ class TtsService {
   }
 
   /**
-   * Speaks text via Cloud API (if configured), @capacitor-community/text-to-speech on Android APK,
-   * or Web Speech API fallback in browsers. Applies per-character pitch/rate/voice profile so
-   * multiple characters talking together each have their own distinct voice ("alg alg aawaj").
+   * Plays an uploaded real human MP3/WAV voice clip and streams real-time volume amplitude (0..1)
+   * via Web Audio API AnalyserNode so the active character's mouth syncs cleanly to the voice.
+   */
+  async playCustomAudio(audioUrl, options = {}) {
+    return new Promise((resolve, reject) => {
+      const audio = new Audio(audioUrl);
+      audio.crossOrigin = 'anonymous';
+      this.activeAudio = audio;
+      let audioCtx = null;
+      let analyser = null;
+      let settled = false;
+
+      const finish = (dur) => {
+        if (settled) return;
+        settled = true;
+        if (this._meterRaf) {
+          cancelAnimationFrame(this._meterRaf);
+          this._meterRaf = null;
+        }
+        this.speaking = false;
+        this.activeAudio = null;
+        options.onMouthLevel?.(null);
+        options.onEnd?.(dur);
+        if (audioCtx) {
+          try { audioCtx.close(); } catch {}
+        }
+        resolve({
+          duration: Math.max(1.5, Math.round((dur || 3) * 10) / 10),
+          provider: 'custom-audio',
+          voiceProfile: 'Custom Audio',
+          lang: options.lang || 'custom',
+        });
+      };
+
+      audio.onloadedmetadata = () => {
+        const dur = Number.isFinite(audio.duration) ? audio.duration : 3;
+        options.onDuration?.(dur);
+      };
+
+      audio.onended = () => finish(audio.duration || 3);
+      audio.onerror = () => {
+        if (settled) return;
+        settled = true;
+        this.speaking = false;
+        this.activeAudio = null;
+        options.onMouthLevel?.(null);
+        reject(new Error('Could not play uploaded audio'));
+      };
+
+      // Attach Web Audio API volume meter for smooth real-time lip-sync
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          audioCtx = new AC();
+          const src = audioCtx.createMediaElementSource(audio);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          src.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          const data = new Uint8Array(analyser.frequencyBinCount);
+          const tick = () => {
+            if (!this.speaking || settled) return;
+            analyser.getByteTimeDomainData(data);
+            let sum = 0;
+            for (let i = 0; i < data.length; i++) {
+              const v = (data[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / data.length);
+            const level = Math.max(0, Math.min(1, rms * 4.2));
+            options.onMouthLevel?.(level);
+            this._meterRaf = requestAnimationFrame(tick);
+          };
+          audio.onplay = () => {
+            this.speaking = true;
+            options.onStart?.();
+            tick();
+          };
+        }
+      } catch {
+        audio.onplay = () => {
+          this.speaking = true;
+          options.onStart?.();
+        };
+      }
+
+      if (!audio.onplay) {
+        audio.onplay = () => {
+          this.speaking = true;
+          options.onStart?.();
+        };
+      }
+
+      audio.play().catch((err) => {
+        if (!settled) {
+          settled = true;
+          this.speaking = false;
+          options.onMouthLevel?.(null);
+          reject(err);
+        }
+      });
+    });
+  }
+
+  /**
+   * Speaks via uploaded custom audio (if attached), Cloud API (if configured),
+   * @capacitor-community/text-to-speech on Android APK, or Web Speech API prioritizing Neural voices.
+   * Strict human-like pitch (0.88–1.10) & rate (0.84–1.04) bounds prevent robotic distortion.
    */
   async speak(text, options = {}) {
     this.stop();
+
+    // 0. Per-scene uploaded real human MP3/WAV voice (studio quality + volume-synced lip-sync!)
+    if (options.customAudioUrl) {
+      try {
+        return await this.playCustomAudio(options.customAudioUrl, options);
+      } catch (err) {
+        console.warn('Custom scene audio failed, falling back to TTS:', err);
+      }
+    }
+
     const clean = (text || '').trim();
     if (!clean) return { duration: 2.5, provider: 'none', lang: 'en-US' };
 
@@ -429,14 +612,15 @@ class TtsService {
       ? getCharacterVoiceProfile(options.charId, options.slotIndex || 0, options.expression || 'neutral')
       : null;
 
-    const baseSpeed = this.getEffectiveRate(options.speed, requestedLang);
+    // Gentle human speed & pitch bounds (NO extreme robotic distortion!)
+    const userSpeed = Math.max(0.84, Math.min(1.12, Number(options.speed) || 1.0));
     const speed = charProfile
-      ? Math.round(Math.max(0.75, Math.min(1.4, baseSpeed * charProfile.rate)) * 100) / 100
-      : baseSpeed;
-    const basePitch = Math.max(0.7, Math.min(1.4, Number(options.pitch) || 1.0));
+      ? Math.round(Math.max(0.84, Math.min(1.04, charProfile.rate * (userSpeed > 1.04 ? 1.02 : userSpeed < 0.92 ? 0.94 : 1.0))) * 100) / 100
+      : Math.round(Math.max(0.84, Math.min(1.04, this.getEffectiveRate(options.speed, requestedLang))) * 100) / 100;
+    const userPitch = Math.max(0.90, Math.min(1.10, Number(options.pitch) || 1.0));
     const pitch = charProfile
-      ? Math.round(Math.max(0.62, Math.min(1.65, basePitch * charProfile.pitch)) * 100) / 100
-      : basePitch;
+      ? Math.round(Math.max(0.88, Math.min(1.10, charProfile.pitch + (userPitch - 1.0) * 0.4)) * 100) / 100
+      : Math.round(Math.max(0.88, Math.min(1.10, userPitch)) * 100) / 100;
     const voiceName = options.voiceName || '';
 
     // 1. Optional ElevenLabs API if configured

@@ -132,28 +132,38 @@
             </div>
 
             <div class="panel-section">
-              <span class="field-label">Quick Voice Controls</span>
-              <div class="field-row" style="display:flex;gap:6px;align-items:center;">
+              <span class="field-label">Quick Voice Controls (Natural Neural TTS)</span>
+              <div class="field-row" style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
                 <select id="quick-voice-lang" class="select" style="flex:1;">
-                  <option value="en-US">English (US)</option>
-                  <option value="en-IN">English (India)</option>
-                  <option value="en-GB">English (UK)</option>
                   <option value="hi-IN">Hindi (हिन्दी)</option>
                   <option value="bho-IN">Bhojpuri (भोजपुरी)</option>
+                  <option value="en-IN">English (India)</option>
+                  <option value="en-US">English (US)</option>
+                  <option value="en-GB">English (UK)</option>
                 </select>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-quick-test-voice" title="Test selected voice right now">Test Voice</button>
               </div>
+              <div class="field-row" style="margin-bottom:6px;">
+                <select id="quick-voice-select" class="select" title="Detected natural voices on your laptop/phone">
+                  <option value="">Auto Best Neural Voice (Madhur / Swara / Google)</option>
+                </select>
+              </div>
+              <div class="role-test-row" style="display:flex;gap:5px;margin-bottom:8px;">
+                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;padding:5px 4px;" data-test-role="boy" title="Test Young Boy / Hero voice">Boy</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;padding:5px 4px;" data-test-role="old-man" title="Test Old Man / Elder / Seth voice">Old Man</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="flex:1;padding:5px 4px;" data-test-role="girl" title="Test Girl / Woman voice">Girl</button>
+              </div>
               <div class="slider-row" style="margin-bottom:6px;">
                 <span style="font-size:12px;width:46px;color:var(--text-muted);">Speed</span>
-                <input type="range" id="quick-speed" min="0.8" max="1.3" step="0.05" value="1.0" />
-                <span class="slider-val" id="quick-speed-val">1.0x</span>
+                <input type="range" id="quick-speed" min="0.84" max="1.05" step="0.01" value="0.98" />
+                <span class="slider-val" id="quick-speed-val">0.98x</span>
               </div>
               <div class="slider-row">
                 <span style="font-size:12px;width:46px;color:var(--text-muted);">Pitch</span>
-                <input type="range" id="quick-pitch" min="0.7" max="1.4" step="0.05" value="1.0" />
-                <span class="slider-val" id="quick-pitch-val">1.0</span>
+                <input type="range" id="quick-pitch" min="0.88" max="1.10" step="0.01" value="1.00" />
+                <span class="slider-val" id="quick-pitch-val">1.00</span>
               </div>
-              <p class="hint-text" id="tts-engine-hint">Bhojpuri &amp; Hindi select genuine <code>hi-IN</code> / Google Hindi voices at a slightly slower clear pace (0.93x).</p>
+              <p class="hint-text" id="tts-engine-hint">Auto-picks Neural voices first (<code>Madhur</code> male, <code>Swara</code> female, <code>Google हिन्दी</code>) with natural bounds (pitch 0.88–1.10).</p>
             </div>
           </div>
 
@@ -267,13 +277,13 @@
         <select id="settings-voice-select" class="select"></select>
         <div class="slider-row" style="margin-top:10px;">
           <span style="font-size:12px;width:46px;color:var(--text-muted);">Speed</span>
-          <input type="range" id="settings-speed" min="0.8" max="1.3" step="0.05" value="1.0" />
-          <span class="slider-val" id="settings-speed-val">1.0x</span>
+          <input type="range" id="settings-speed" min="0.84" max="1.05" step="0.01" value="0.98" />
+          <span class="slider-val" id="settings-speed-val">0.98x</span>
         </div>
         <div class="slider-row" style="margin-top:6px;">
           <span style="font-size:12px;width:46px;color:var(--text-muted);">Pitch</span>
-          <input type="range" id="settings-pitch" min="0.7" max="1.4" step="0.05" value="1.0" />
-          <span class="slider-val" id="settings-pitch-val">1.0</span>
+          <input type="range" id="settings-pitch" min="0.88" max="1.10" step="0.01" value="1.00" />
+          <span class="slider-val" id="settings-pitch-val">1.00</span>
         </div>
       </div>
 

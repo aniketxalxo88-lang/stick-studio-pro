@@ -35,7 +35,13 @@ import {
 import { renderSceneFrame } from './engine/renderer.js';
 import { normalizeBgId } from './engine/backgrounds.js';
 import { audioEngine } from './engine/audioEngine.js';
-import { ttsService, getSampleTextForLang } from './services/ttsService.js';
+import {
+  ttsService,
+  getSampleTextForLang,
+  getRoleSampleText,
+  getVoiceQualityTag,
+  detectVoiceGender,
+} from './services/ttsService.js';
 import {
   saveProject,
   listProjects,
@@ -59,6 +65,7 @@ const state = {
   charSearch: '',
   isPlaying: false,
   speakingNow: false,
+  mouthLevel: null,
   playElapsed: 0, // seconds within current scene
   globalClock: 0,
   lastRafTime: 0,
@@ -281,7 +288,18 @@ function renderScenesTab() {
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:var(--text-muted);gap:8px;">
             <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${castSummary}</span>
-            <span style="flex-shrink:0;">${sc.audioSynced ? 'Voice Synced' : 'Auto-Timed'}</span>
+            <span style="flex-shrink:0;">${sc.customAudioName ? 'Real Audio' : sc.audioSynced ? 'Voice Synced' : 'Auto-Timed'}</span>
+          </div>
+          <div style="display:flex;gap:5px;align-items:center;margin-top:7px;flex-wrap:wrap;">
+            <label class="btn btn-ghost btn-sm" style="padding:4px 8px;font-size:11px;cursor:pointer;" title="Upload real human MP3/WAV voice for this scene">
+              ${sc.customAudioName ? 'Replace Voice' : 'Upload Custom Voice (MP3/WAV)'}
+              <input type="file" accept="audio/*" data-upload-audio="${idx}" hidden />
+            </label>
+            ${sc.customAudioDataUrl ? `
+              <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 8px;font-size:11px;" data-play-custom="${idx}" title="Preview uploaded voice clip">Play</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px;font-size:11px;color:var(--danger);" data-remove-custom="${idx}" title="Remove custom audio">×</button>
+              <span style="font-size:10.5px;color:var(--ok);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(sc.customAudioName)}</span>
+            ` : ''}
           </div>
           ${isAct ? `
             <div class="pose-grid">
@@ -398,6 +416,77 @@ function renderScenesTab() {
   });
   list.querySelectorAll('[data-del]').forEach((btn) => {
     btn.addEventListener('click', () => removeScene(Number(btn.dataset.del)));
+  });
+  list.querySelectorAll('[data-upload-audio]').forEach((input) => {
+    input.addEventListener('change', (e) => {
+      const i = Number(input.dataset.uploadAudio);
+      const sc = state.project.scenes[i];
+      const file = e.target.files?.[0];
+      if (!sc || !file) return;
+      if (file.size > 4.5 * 1024 * 1024) {
+        showToast('Please pick an audio clip under 4.5 MB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        const probe = new Audio(dataUrl);
+        probe.onloadedmetadata = () => {
+          const dur = Number.isFinite(probe.duration) ? Math.max(1.5, Math.round(probe.duration * 10) / 10) : sc.duration;
+          sc.customAudioDataUrl = dataUrl;
+          sc.customAudioName = file.name;
+          sc.duration = dur;
+          sc.audioSynced = true;
+          scheduleAutoSave();
+          renderScenesTab();
+          renderDesktopTimeline();
+          updateTimecodeUI();
+          showToast(`Attached "${file.name}" (${dur.toFixed(1)}s)`);
+        };
+        probe.onerror = () => {
+          showToast('Could not read audio duration — saved clip.');
+          sc.customAudioDataUrl = dataUrl;
+          sc.customAudioName = file.name;
+          scheduleAutoSave();
+          renderScenesTab();
+        };
+      };
+      reader.readAsDataURL(file);
+    });
+  });
+  list.querySelectorAll('[data-play-custom]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const i = Number(btn.dataset.playCustom);
+      selectScene(i);
+      const sc = state.project.scenes[i];
+      if (!sc?.customAudioDataUrl) return;
+      showToast(`Playing ${sc.customAudioName || 'custom audio'}...`);
+      await ttsService.speak(sc.text, {
+        customAudioUrl: sc.customAudioDataUrl,
+        onStart: () => (state.speakingNow = true),
+        onMouthLevel: (lvl) => (state.mouthLevel = lvl),
+        onEnd: () => {
+          state.speakingNow = false;
+          state.mouthLevel = null;
+        },
+      });
+    });
+  });
+  list.querySelectorAll('[data-remove-custom]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.removeCustom);
+      const sc = state.project.scenes[i];
+      if (!sc) return;
+      delete sc.customAudioDataUrl;
+      delete sc.customAudioName;
+      sc.audioSynced = false;
+      sc.duration = estimateSpeechDuration(sc.text, state.project.ttsSpeed);
+      scheduleAutoSave();
+      renderScenesTab();
+      renderDesktopTimeline();
+      updateTimecodeUI();
+      showToast('Removed custom voice clip');
+    });
   });
 }
 
@@ -844,12 +933,12 @@ function updateTimecodeUI() {
 
 function speakCurrentSceneIfPlaying() {
   const sc = getActiveScene();
-  if (!sc || !sc.text) return;
+  if (!sc || (!sc.text && !sc.customAudioDataUrl)) return;
   const cast = getSceneCast(sc);
   const activeIdx = getActiveCastIndex(sc, cast.length);
   const speakerMember = cast[activeIdx] || cast[0];
 
-  ttsService.speak(sc.text, {
+  ttsService.speak(sc.text || '', {
     lang: state.project.ttsLang === 'bho-IN' ? 'bho-IN' : (sc.lang || state.project.ttsLang || 'en-US'),
     voiceName: state.project.ttsVoiceName,
     speed: state.project.ttsSpeed,
@@ -857,11 +946,16 @@ function speakCurrentSceneIfPlaying() {
     charId: speakerMember?.charId,
     slotIndex: activeIdx,
     expression: sc.expression || speakerMember?.expression || 'neutral',
+    customAudioUrl: sc.customAudioDataUrl || null,
+    onMouthLevel: (lvl) => {
+      state.mouthLevel = lvl;
+    },
     onStart: () => {
       state.speakingNow = true;
     },
     onEnd: (actualDur) => {
       state.speakingNow = false;
+      state.mouthLevel = null;
       // Sync scene duration subtly when voice finishes
       if (actualDur && actualDur >= 1.5 && actualDur <= 24) {
         sc.duration = Math.max(Number(sc.duration) || 2.5, actualDur);
@@ -891,6 +985,7 @@ function startPlayback() {
 function stopPlayback() {
   state.isPlaying = false;
   state.speakingNow = false;
+  state.mouthLevel = null;
   $('#btn-play-pause').innerHTML = icons.play();
   ttsService.stop();
   audioEngine.stop();
@@ -947,6 +1042,7 @@ function startRenderLoop() {
       globalTime: state.globalClock,
       sceneIndex: state.activeSceneIndex,
       speaking: state.isPlaying || state.speakingNow,
+      mouthLevel: state.mouthLevel,
       showWatermark: watermarkVisible,
     });
 
@@ -972,21 +1068,26 @@ function closeModal(id) {
 }
 
 function populateVoiceSelect() {
-  const voices = ttsService.getSortedVoices();
-  const sel = $('#settings-voice-select');
-  if (!sel) return;
-  if (voices.length === 0) {
-    sel.innerHTML = `<option value="">System Default (Auto Hindi / English)</option>`;
-    return;
-  }
-  sel.innerHTML =
-    `<option value="">Auto Select Best Match</option>` +
-    voices
-      .map(
-        (v) =>
-          `<option value="${escapeAttr(v.name)}" ${state.project.ttsVoiceName === v.name ? 'selected' : ''}>${escapeHtml(v.name)} (${v.lang})</option>`
-      )
-      .join('');
+  const voices = ttsService.getSortedVoices(state.project.ttsLang || '');
+  const selects = [$('#quick-voice-select'), $('#settings-voice-select')].filter(Boolean);
+  if (selects.length === 0) return;
+
+  const html = voices.length === 0
+    ? `<option value="">Auto Best Neural Voice (Madhur / Swara / Google)</option>`
+    : `<option value="">Auto Best Neural Voice (${voices.length} detected)</option>` +
+      voices
+        .map((v) => {
+          const tag = getVoiceQualityTag(v);
+          const gender = detectVoiceGender(v);
+          const gLabel = gender === 'male' ? ' · Male' : gender === 'female' ? ' · Female' : '';
+          return `<option value="${escapeAttr(v.name)}" ${state.project.ttsVoiceName === v.name ? 'selected' : ''}>[${tag}] ${escapeHtml(v.name)} (${v.lang}${gLabel})</option>`;
+        })
+        .join('');
+
+  selects.forEach((sel) => {
+    sel.innerHTML = html;
+    sel.value = state.project.ttsVoiceName || '';
+  });
 }
 
 function syncSettingsModal() {
@@ -1114,6 +1215,7 @@ function bindEvents() {
     if (ttsService.speaking) {
       ttsService.stop();
       state.speakingNow = false;
+      state.mouthLevel = null;
       return;
     }
     const cast = getSceneCast(sc);
@@ -1121,8 +1223,8 @@ function bindEvents() {
     const speakerMember = cast[activeIdx] || cast[0];
     const speakerName = speakerMember?.name || getCharacter(speakerMember?.charId).name;
 
-    showToast(`Speaking as ${speakerName}...`);
-    const res = await ttsService.speak(sc.text, {
+    showToast(sc.customAudioDataUrl ? `Playing uploaded voice (${sc.customAudioName})...` : `Speaking as ${speakerName}...`);
+    const res = await ttsService.speak(sc.text || '', {
       lang: state.project.ttsLang === 'bho-IN' ? 'bho-IN' : (sc.lang || state.project.ttsLang),
       voiceName: state.project.ttsVoiceName,
       speed: state.project.ttsSpeed,
@@ -1130,8 +1232,13 @@ function bindEvents() {
       charId: speakerMember?.charId,
       slotIndex: activeIdx,
       expression: sc.expression || speakerMember?.expression || 'neutral',
+      customAudioUrl: sc.customAudioDataUrl || null,
+      onMouthLevel: (lvl) => (state.mouthLevel = lvl),
       onStart: () => (state.speakingNow = true),
-      onEnd: () => (state.speakingNow = false),
+      onEnd: () => {
+        state.speakingNow = false;
+        state.mouthLevel = null;
+      },
     });
     if (res?.duration) {
       sc.duration = res.duration;
@@ -1208,10 +1315,41 @@ function bindEvents() {
   }
   $('#quick-voice-lang').addEventListener('change', (e) => {
     state.project.ttsLang = e.target.value;
+    populateVoiceSelect();
     scheduleAutoSave();
   });
+  $('#quick-voice-select')?.addEventListener('change', (e) => {
+    state.project.ttsVoiceName = e.target.value;
+    const settingsSel = $('#settings-voice-select');
+    if (settingsSel) settingsSel.value = e.target.value;
+    scheduleAutoSave();
+  });
+  $$('[data-test-role]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const role = btn.dataset.testRole;
+      const lang = $('#quick-voice-lang').value || state.project.ttsLang || 'hi-IN';
+      const charMap = { boy: 'student', 'old-man': 'grandpa', girl: 'woman' };
+      const labelMap = { boy: 'Young Boy', 'old-man': 'Old Man', girl: 'Girl / Woman' };
+      const sample = getRoleSampleText(role, lang);
+      showToast(`Testing ${labelMap[role]} (${lang})...`);
+      const res = await ttsService.speak(sample, {
+        lang,
+        voiceName: state.project.ttsVoiceName,
+        speed: state.project.ttsSpeed,
+        pitch: state.project.ttsPitch,
+        charId: charMap[role] || 'classic-man',
+        slotIndex: role === 'old-man' ? 1 : role === 'girl' ? 2 : 0,
+        expression: 'neutral',
+        onStart: () => (state.speakingNow = true),
+        onEnd: () => (state.speakingNow = false),
+      });
+      if (res?.voiceName) {
+        showToast(`${labelMap[role]}: ${res.voiceName} (pitch ${res.pitch}, rate ${res.rate})`);
+      }
+    });
+  });
   $('#btn-quick-test-voice').addEventListener('click', async () => {
-    const lang = $('#quick-voice-lang').value || state.project.ttsLang || 'en-US';
+    const lang = $('#quick-voice-lang').value || state.project.ttsLang || 'hi-IN';
     const sample = getSampleTextForLang(lang);
     showToast(`Testing ${lang} voice...`);
     const res = await ttsService.speak(sample, {
@@ -1223,21 +1361,21 @@ function bindEvents() {
       onEnd: () => (state.speakingNow = false),
     });
     if (res?.provider) {
-      const fb = res.fallbackUsed ? ` (fallback: ${res.lang})` : ` (${res.lang})`;
-      showToast(`Played via ${res.provider}${fb}`);
+      const vn = res.voiceName ? ` · ${res.voiceName}` : '';
+      showToast(`Played via ${res.provider}${vn} (${res.lang})`);
     }
   });
   $('#quick-speed').addEventListener('input', (e) => {
     const v = Number(e.target.value);
     state.project.ttsSpeed = v;
-    $('#quick-speed-val').textContent = `${v.toFixed(2).replace(/\.00$/, '.0')}x`;
+    $('#quick-speed-val').textContent = `${v.toFixed(2)}x`;
     updateScriptMetrics();
     scheduleAutoSave();
   });
   $('#quick-pitch').addEventListener('input', (e) => {
     const v = Number(e.target.value);
     state.project.ttsPitch = v;
-    $('#quick-pitch-val').textContent = v.toFixed(1);
+    $('#quick-pitch-val').textContent = v.toFixed(2);
     scheduleAutoSave();
   });
 

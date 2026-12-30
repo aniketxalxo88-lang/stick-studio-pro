@@ -220,6 +220,7 @@ export function drawStickman(ctx, options) {
     strokeMultiplier = 1.0,
     bgIsDark = false,
     speaking = false,
+    mouthLevel = null,
     dimmed = false,
     seed = 1,
   } = options;
@@ -427,7 +428,7 @@ export function drawStickman(ctx, options) {
   }
 
   // Expressive Face (Big white eyes + moving pupils + dynamic brows + animated mouths)
-  drawFace(ctx, ch, headR, u, activeExpr, time, seed, speaking, outline, accent, p.pupilX, p.pupilY);
+  drawFace(ctx, ch, headR, u, activeExpr, time, seed, speaking, outline, accent, p.pupilX, p.pupilY, mouthLevel);
 
   // Headgear / Hair / Caps / Beanies on top
   drawHeadgear(ctx, ch, headR, u, outline, hairColor, accent, strokeW);
@@ -1102,7 +1103,7 @@ function drawHeadgear(ctx, ch, r, u, outline, hairColor, accent, sw) {
   ctx.restore();
 }
 
-function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, basePupilX = 0.2, basePupilY = 0) {
+function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, basePupilX = 0.2, basePupilY = 0, mouthLevel = null) {
   const blink = getBlinkAmount(time, seed);
   const eyeCenterX = r * 0.16;
   const eyeOffsetX = r * 0.32;
@@ -1350,12 +1351,16 @@ function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, ba
   if (ch.style === 'stealth') return;
 
   // Animated Cartoon Mouths cleanly anchored at mouthY = +0.26 * r (max height <= 0.16 * r)
-  drawCartoonMouth(ctx, eyeCenterX, mouthY, r, u, expr, speaking, time, seed, outline);
+  drawCartoonMouth(ctx, eyeCenterX, mouthY, r, u, expr, speaking, time, seed, outline, mouthLevel);
 }
 
-function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline) {
+function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline, mouthLevel = null) {
   const MAX_MOUTH_H = 0.16 * r; // Strict cap so mouth NEVER overlaps eyes (-0.18*r) or chin (+1.0*r)
-  const talkWave = speaking ? 0.28 + Math.abs(Math.sin(time * 13.8 + seed)) * 0.72 : 0;
+  const talkWave = speaking
+    ? (typeof mouthLevel === 'number' && Number.isFinite(mouthLevel)
+        ? Math.max(0.08, Math.min(1, mouthLevel))
+        : 0.28 + Math.abs(Math.sin(time * 13.8 + seed)) * 0.72)
+    : 0;
 
   ctx.save();
   ctx.strokeStyle = outline;

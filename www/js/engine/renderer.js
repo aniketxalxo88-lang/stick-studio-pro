@@ -67,6 +67,7 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
     globalTime = 0,
     sceneIndex = 0,
     speaking = false,
+    mouthLevel = null,
     showWatermark = true,
     isThumbnail = false,
     isExport = false,
@@ -145,6 +146,7 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
         strokeMultiplier: strokeMult,
         bgIsDark: bgMeta.isDark,
         speaking: speaking && isSpeaker,
+        mouthLevel: speaking && isSpeaker ? mouthLevel : null,
         dimmed: speaking && castCount > 1 && !isSpeaker,
         seed: 2 + sceneIndex * 3 + i * 7,
       });
