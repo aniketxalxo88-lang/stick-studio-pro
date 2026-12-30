@@ -72,11 +72,11 @@ export function drawProps(ctx, w, h, scene, sceneTime, sceneProgress, bgIsDark) 
       propScale = scale * (castCount >= 3 ? 0.60 : 0.72);
       handIdx++;
     } else if (propId === 'speech-bubble') {
-      // Crisp side-corner comic bubble beside/above active speaker's head (no ground shadow)
+      // Crisp side-corner comic bubble cleanly above speaker's head/hats (no ground shadow)
       x = castCount === 1
         ? Math.min(w * 0.76, speakerX + (isPortrait ? w * 0.08 : w * 0.24))
-        : Math.max(w * 0.18, Math.min(w * 0.82, speakerX + speakerFacing * (w * 0.05)));
-      y = Math.max(h * 0.16, floorY - charHeight * 1.12);
+        : Math.max(w * 0.18, Math.min(w * 0.82, speakerX + speakerFacing * (w * 0.08)));
+      y = Math.max(h * 0.11, floorY - charHeight * 1.19);
       propScale = scale * (castCount >= 3 ? 0.76 : 0.88);
     } else if (REACTION_PROPS.has(propId)) {
       // Compact reaction badge tucked neatly beside active speaker's temple

@@ -88,6 +88,23 @@ function getPoseAngles(pose, t, speaking) {
         pupilX: 0.38,
         pupilY: 0.1,
       };
+    case 'sad':
+      return {
+        torsoLean: 0.05,
+        headTilt: 0.16 + Math.sin(t * 1.3) * 0.03,
+        hipDrop: 0.04,
+        lUpperArm: 0.24,
+        lForeArm: 0.12,
+        rUpperArm: -0.22,
+        rForeArm: 0.18,
+        lLeg: -0.14,
+        lKnee: 0.08,
+        rLeg: 0.14,
+        rKnee: 0.08,
+        defaultExpr: 'sad',
+        pupilX: 0.05,
+        pupilY: 0.45,
+      };
     case 'shocked':
       return {
         torsoLean: -0.12,
@@ -320,10 +337,11 @@ export function drawStickman(ctx, options) {
     if (ch.accessory === 'notebook') drawNotebook(ctx, rHand.x, rHand.y, u, accent, outline);
   }
 
-  // Big Expressive Cartoon Head
+  // Big Expressive Cartoon Head (active speaker gets subtle rhythmic head nod while talking!)
+  const headNod = speaking ? Math.sin(time * 9.2 + seed) * 0.052 : Math.sin(time * 1.5 + seed) * 0.015;
   ctx.save();
-  ctx.translate(headX, headY);
-  ctx.rotate(p.headTilt + p.torsoLean * 0.42);
+  ctx.translate(headX, headY + (speaking ? Math.abs(Math.sin(time * 9.2 + seed)) * u * 1.0 : 0));
+  ctx.rotate(p.headTilt + headNod + p.torsoLean * 0.42);
 
   // Subtle drop outline glow off for crisp facial art
   const prevBlur = ctx.shadowBlur;
@@ -1166,19 +1184,26 @@ function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, ba
 
   if (expr === 'angry' || expr === 'shouting') {
     ctx.moveTo(lx - r * 0.18, browY - r * 0.08);
-    ctx.lineTo(lx + r * 0.18, browY + r * 0.07);
-    ctx.moveTo(rx - r * 0.18, browY + r * 0.07);
+    ctx.lineTo(lx + r * 0.18, browY + r * 0.08);
+    ctx.moveTo(rx - r * 0.18, browY + r * 0.08);
     ctx.lineTo(rx + r * 0.18, browY - r * 0.08);
+  } else if (expr === 'sad') {
+    // Drooping sad eyebrows (inner edges lifted, outer edges drooping down)
+    ctx.moveTo(lx - r * 0.19, browY + r * 0.07);
+    ctx.lineTo(lx + r * 0.17, browY - r * 0.07);
+    ctx.moveTo(rx - r * 0.17, browY - r * 0.07);
+    ctx.lineTo(rx + r * 0.19, browY + r * 0.07);
   } else if (expr === 'shocked') {
-    ctx.moveTo(lx - r * 0.18, browY - r * 0.05);
-    ctx.quadraticCurveTo(lx, browY - r * 0.16, lx + r * 0.18, browY - r * 0.05);
-    ctx.moveTo(rx - r * 0.18, browY - r * 0.05);
-    ctx.quadraticCurveTo(rx, browY - r * 0.16, rx + r * 0.18, browY - r * 0.05);
+    ctx.moveTo(lx - r * 0.18, browY - r * 0.06);
+    ctx.quadraticCurveTo(lx, browY - r * 0.18, lx + r * 0.18, browY - r * 0.06);
+    ctx.moveTo(rx - r * 0.18, browY - r * 0.06);
+    ctx.quadraticCurveTo(rx, browY - r * 0.18, rx + r * 0.18, browY - r * 0.06);
   } else if (expr === 'smug') {
-    ctx.moveTo(lx - r * 0.17, browY + r * 0.03);
-    ctx.lineTo(lx + r * 0.17, browY + r * 0.03);
-    ctx.moveTo(rx - r * 0.17, browY - r * 0.02);
-    ctx.lineTo(rx + r * 0.18, browY - r * 0.1);
+    // Classic smug asymmetric brow: flat left + clearly raised right
+    ctx.moveTo(lx - r * 0.17, browY + r * 0.04);
+    ctx.lineTo(lx + r * 0.17, browY + r * 0.04);
+    ctx.moveTo(rx - r * 0.17, browY - r * 0.04);
+    ctx.quadraticCurveTo(rx, browY - r * 0.16, rx + r * 0.18, browY - r * 0.08);
   } else if (expr === 'thinking') {
     ctx.moveTo(lx - r * 0.17, browY - r * 0.02);
     ctx.lineTo(lx + r * 0.17, browY + r * 0.05);
@@ -1186,9 +1211,9 @@ function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, ba
     ctx.quadraticCurveTo(rx, browY - r * 0.15, rx + r * 0.17, browY - r * 0.06);
   } else if (expr === 'laughing') {
     ctx.moveTo(lx - r * 0.17, browY - r * 0.02);
-    ctx.quadraticCurveTo(lx, browY - r * 0.12, lx + r * 0.17, browY - r * 0.02);
+    ctx.quadraticCurveTo(lx, browY - r * 0.13, lx + r * 0.17, browY - r * 0.02);
     ctx.moveTo(rx - r * 0.17, browY - r * 0.02);
-    ctx.quadraticCurveTo(rx, browY - r * 0.12, rx + r * 0.17, browY - r * 0.02);
+    ctx.quadraticCurveTo(rx, browY - r * 0.13, rx + r * 0.17, browY - r * 0.02);
   } else {
     ctx.moveTo(lx - r * 0.17, browY);
     ctx.lineTo(lx + r * 0.17, browY - r * 0.03);
@@ -1196,6 +1221,67 @@ function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, ba
     ctx.lineTo(rx + r * 0.17, browY);
   }
   ctx.stroke();
+
+  // Built-in comic temple reaction symbols (anger vein, teardrop, sweat drop)
+  if (expr === 'angry' || expr === 'shouting') {
+    const pulse = 0.9 + Math.sin(time * 9 + seed) * 0.12;
+    const vx = -r * 0.62;
+    const vy = -r * 0.56;
+    const vr = r * 0.16;
+    ctx.save();
+    ctx.translate(vx, vy);
+    ctx.scale(pulse, pulse);
+    const drawVein = (col, width) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(-vr, -vr * 0.3); ctx.quadraticCurveTo(-vr * 0.25, -vr * 0.25, -vr * 0.3, -vr);
+      ctx.moveTo(vr * 0.3, -vr); ctx.quadraticCurveTo(vr * 0.25, -vr * 0.25, vr, -vr * 0.3);
+      ctx.moveTo(vr, vr * 0.3); ctx.quadraticCurveTo(vr * 0.25, vr * 0.25, vr * 0.3, vr);
+      ctx.moveTo(-vr * 0.3, vr); ctx.quadraticCurveTo(-vr * 0.25, vr * 0.25, -vr, vr * 0.3);
+      ctx.stroke();
+    };
+    drawVein('#111317', Math.max(3.6, u * 3.0));
+    drawVein('#EF4444', Math.max(1.8, u * 1.5));
+    ctx.restore();
+  } else if (expr === 'sad') {
+    // Animated glossy teardrop falling gently beneath right/outer eye
+    const dropPhase = (time * 0.9 + seed * 0.3) % 1;
+    const tx = rx + r * 0.04;
+    const ty = eyeY + r * (0.14 + dropPhase * 0.42);
+    const tr = r * 0.095;
+    ctx.save();
+    ctx.globalAlpha = 1 - dropPhase * 0.35;
+    ctx.fillStyle = '#38BDF8';
+    ctx.strokeStyle = '#111317';
+    ctx.lineWidth = Math.max(1.2, u * 1.0);
+    ctx.beginPath();
+    ctx.moveTo(tx, ty - tr * 1.45);
+    ctx.quadraticCurveTo(tx + tr * 1.15, ty + tr * 0.1, tx, ty + tr * 0.95);
+    ctx.quadraticCurveTo(tx - tr * 1.15, ty + tr * 0.1, tx, ty - tr * 1.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (expr === 'shocked') {
+    // Classic anime sweat drop on upper-left temple
+    const syOff = Math.sin(time * 5 + seed) * r * 0.03;
+    const sx = -r * 0.66;
+    const sy = -r * 0.36 + syOff;
+    const sr = r * 0.1;
+    ctx.save();
+    ctx.fillStyle = '#38BDF8';
+    ctx.strokeStyle = '#111317';
+    ctx.lineWidth = Math.max(1.2, u * 1.0);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - sr * 1.5);
+    ctx.quadraticCurveTo(sx + sr * 1.1, sy + sr * 0.15, sx, sy + sr);
+    ctx.quadraticCurveTo(sx - sr * 1.1, sy + sr * 0.15, sx, sy - sr * 1.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Glasses / Goggles / Monocle / Headset
   if (ch.accessory === 'glasses' || ch.accessory === 'roundGlasses' || ch.accessory === 'caneGlasses') {
@@ -1269,7 +1355,7 @@ function drawFace(ctx, ch, r, u, expr, time, seed, speaking, outline, accent, ba
 
 function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline) {
   const MAX_MOUTH_H = 0.16 * r; // Strict cap so mouth NEVER overlaps eyes (-0.18*r) or chin (+1.0*r)
-  const talkWave = speaking ? 0.3 + Math.abs(Math.sin(time * 13.5 + seed)) * 0.7 : 0;
+  const talkWave = speaking ? 0.28 + Math.abs(Math.sin(time * 13.8 + seed)) * 0.72 : 0;
 
   ctx.save();
   ctx.strokeStyle = outline;
@@ -1277,10 +1363,10 @@ function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Talking lip-sync override when speaking in neutral expression
-  if (speaking && talkWave > 0.45 && expr === 'neutral') {
-    const mw = r * 0.24;
-    const mh = Math.min(MAX_MOUTH_H, r * (0.06 + talkWave * 0.1));
+  // Talking lip-sync: ONLY open/animate neutral mouth when speaking === true
+  if (speaking && talkWave > 0.42 && (expr === 'neutral' || expr === 'thinking' || expr === 'smug')) {
+    const mw = r * 0.23;
+    const mh = Math.min(MAX_MOUTH_H, r * (0.055 + talkWave * 0.105));
     ctx.fillStyle = '#4C0519';
     ctx.beginPath();
     ctx.ellipse(mx, my, mw, mh / 2, 0, 0, Math.PI * 2);
@@ -1301,8 +1387,16 @@ function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline
 
   switch (expr) {
     case 'laughing': {
+      // Non-speakers keep a warm closed happy smile; speakers open and laugh!
+      if (!speaking) {
+        ctx.beginPath();
+        ctx.moveTo(mx - r * 0.27, my - r * 0.02);
+        ctx.quadraticCurveTo(mx, my + r * 0.16, mx + r * 0.27, my - r * 0.02);
+        ctx.stroke();
+        break;
+      }
       const mw = r * 0.3;
-      const mh = Math.min(MAX_MOUTH_H, speaking ? r * (0.1 + talkWave * 0.06) : MAX_MOUTH_H);
+      const mh = Math.min(MAX_MOUTH_H, r * (0.09 + talkWave * 0.07));
       const topY = my - mh * 0.5;
       ctx.fillStyle = '#4C0519';
       ctx.beginPath();
@@ -1332,8 +1426,19 @@ function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline
     }
 
     case 'shouting': {
+      // Shouting animates wide when speaking; stays clenched tense frown when listening
+      if (!speaking) {
+        const mw = r * 0.25;
+        const mh = Math.min(MAX_MOUTH_H * 0.8, r * 0.11);
+        const topY = my - mh * 0.5;
+        ctx.fillStyle = '#FFFFFF';
+        roundRect(ctx, mx - mw, topY, mw * 2, mh, mh * 0.28);
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
       const mw = r * 0.28;
-      const mh = Math.min(MAX_MOUTH_H, speaking ? r * (0.11 + talkWave * 0.05) : MAX_MOUTH_H);
+      const mh = Math.min(MAX_MOUTH_H, r * (0.1 + talkWave * 0.06));
       const topY = my - mh * 0.5;
       ctx.fillStyle = '#4C0519';
       roundRect(ctx, mx - mw, topY, mw * 2, mh, mh * 0.35);
@@ -1354,28 +1459,51 @@ function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline
     }
 
     case 'shocked': {
-      const mw = r * 0.16;
-      const mh = Math.min(MAX_MOUTH_H, speaking ? r * (0.11 + talkWave * 0.05) : MAX_MOUTH_H);
+      const mw = speaking ? r * 0.17 : r * 0.12;
+      const mh = Math.min(MAX_MOUTH_H, speaking ? r * (0.11 + talkWave * 0.05) : r * 0.12);
       ctx.fillStyle = '#4C0519';
       ctx.beginPath();
       ctx.ellipse(mx, my, mw, mh / 2, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = '#FB7185';
-      ctx.beginPath();
-      ctx.ellipse(mx, my + mh * 0.3, mw * 0.75, mh * 0.28, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      if (speaking) {
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = '#FB7185';
+        ctx.beginPath();
+        ctx.ellipse(mx, my + mh * 0.3, mw * 0.75, mh * 0.28, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.beginPath();
       ctx.ellipse(mx, my, mw, mh / 2, 0, 0, Math.PI * 2);
       ctx.stroke();
       break;
     }
 
+    case 'sad': {
+      // Closed drooping frown (subtle open sigh only while speaking)
+      if (speaking && talkWave > 0.52) {
+        const mw = r * 0.2;
+        const mh = Math.min(MAX_MOUTH_H * 0.85, r * (0.06 + talkWave * 0.06));
+        ctx.fillStyle = '#4C0519';
+        ctx.beginPath();
+        ctx.moveTo(mx - mw, my + mh * 0.35);
+        ctx.quadraticCurveTo(mx, my - mh * 0.75, mx + mw, my + mh * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(mx - r * 0.24, my + r * 0.07);
+        ctx.quadraticCurveTo(mx, my - r * 0.1, mx + r * 0.24, my + r * 0.07);
+        ctx.stroke();
+      }
+      break;
+    }
+
     case 'angry': {
       const mw = r * 0.26;
-      const mh = Math.min(MAX_MOUTH_H * 0.85, r * 0.13);
+      const mh = Math.min(MAX_MOUTH_H * 0.85, r * (speaking ? 0.09 + talkWave * 0.05 : 0.11));
       const topY = my - mh * 0.5;
       ctx.fillStyle = '#FFFFFF';
       roundRect(ctx, mx - mw, topY, mw * 2, mh, mh * 0.26);
@@ -1394,16 +1522,17 @@ function drawCartoonMouth(ctx, mx, my, r, u, expr, speaking, time, seed, outline
     case 'smug': {
       ctx.beginPath();
       ctx.moveTo(mx - r * 0.22, my + r * 0.03);
-      ctx.quadraticCurveTo(mx + r * 0.05, my + r * 0.08, mx + r * 0.26, my - r * 0.05);
+      ctx.quadraticCurveTo(mx + r * 0.06, my + r * 0.08, mx + r * 0.27, my - r * 0.07);
       ctx.stroke();
       break;
     }
 
     case 'neutral':
     default: {
+      // Closed calm lip line / gentle subtle smile when listening
       ctx.beginPath();
-      ctx.moveTo(mx - r * 0.22, my - r * 0.01);
-      ctx.quadraticCurveTo(mx, my + r * 0.09, mx + r * 0.22, my - r * 0.01);
+      ctx.moveTo(mx - r * 0.21, my);
+      ctx.quadraticCurveTo(mx, my + r * 0.06, mx + r * 0.21, my);
       ctx.stroke();
       break;
     }

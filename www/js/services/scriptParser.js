@@ -102,7 +102,7 @@ const CHARACTER_TEXT_RULES = [
 
   // Additional 24-character library archetypes
   { match: /(प्रोफेसर|शिक्षक|गुरु|professor|teacher|guru|mentor)/i, id: 'professor' },
-  { match: /(निवेशक|अमीर|करोड़पति|investor|\brich\b|millionaire)/i, id: 'rich-investor' },
+  { match: /(सेठ|निवेशक|अमीर|करोड़पति|\bseth\b|investor|\brich\b|millionaire)/i, id: 'rich-investor' },
   { match: /(सपोर्ट|हेल्पडेस्क|support|agent|helpdesk)/i, id: 'support-agent' },
   { match: /(दुकानदार|व्यापारी|shopkeeper|seller|merchant)/i, id: 'shopkeeper' },
   { match: /(वैज्ञानिक|scientist|\blab\b|researcher)/i, id: 'scientist' },
@@ -169,19 +169,31 @@ export function estimateSpeechDuration(text, speed = 1.0) {
   return Math.round(Math.max(2.2, Math.min(18.0, raw)) * 10) / 10;
 }
 
+const ANGRY_RE = /(गुस्सा|क्रोध|चिल्लाया|चिल्ला|डांटा|डाँटा|नफरत|नाराज़|नाराज|बकवास|बेवकूफ|बदतमीज|झगड़ा|लड़ाई|धोखा|पागल|चिढ़|gussa|krodh|chilla|daanta|danta|nafrat|naraz|chidh|bakwas|bewakoof|badtameez|chutiya|jhagda|ladai|dhoka|pagal|shaitan|angry|furious|shout|yelled|yell|stupid|mad|hate|worst|fail|disaster|stop\s*it)/i;
+const HAPPY_RE = /(खुश|खुशी|हंसा|हँस|हंस|मुस्कराया|मुस्कुरा|मजा|मज़ा|बधाई|बढ़िया|शानदार|जीत|मस्त|वाह|कमाल|जश्न|प्यार|कामयाबी|सफल|khush|khushi|hasa|hasna|hasi|hansa|muskur|maza|mazak|badhai|badhiya|badiya|shandar|jeet|mast|waah|\bwah\b|kamal|jashn|pyaar|pyar|happy|glad|joy|laugh|smile|haha|lol|funny|awesome|great|love|\bwin\b|\bwon\b|best|amazing|yay|legend)/i;
+const SHOCKED_RE = /(हैरान|चौंक|अरे|सच में|ओह|असंभव|धमाका|डर|बाप रे|हे भगवान|अचानक|hairan|chaunk|chauk|arey|\bare\b|sach me|oh my|\bomg\b|shocked|shock|wow|whoa|really|what!|unbelievable|impossible|suddenly|freaking|panic|crazy|baap re|achanak)/i;
+const SAD_RE = /(दुखी|रोया|रोने|रोती|रोता|आंसू|आँसू|अफसोस|टूट|अकेला|माफ|माफ़|dukhi|roya|rona|rone|aansu|ansu|afsos|toot|\bsad\b|\bcry\b|crying|tears|sorry|heartbroken|lonely|depressed)/i;
+const SMUG_RE = /(घमंड|अहंकार|चाल|देखो अब|चालाक|स्मार्ट|ghamand|ahankar|\bchaal\b|dekho ab|smug|smirk|\bevil\b|chalak|smart|relax|deal|easy|obviously|cool|chill)/i;
+
 export function detectPose(text, fallbackIndex = 0, prevPose = '') {
   const lower = (text || '').toLowerCase();
   let pose = null;
   let explicitEmotion = false;
 
-  if (/(gussa|naraz|chidh|bewakoof|bakwas|jhagda|ladai|chilla|danta|dhoka|pagal|shaitan|angry|mad|furious|stop|hate|worst|bad|fail|kills|problem|stuck|error|disaster|गुस्सा|नाराज़|नाराज|क्रोध|चिल्ला|डाँटा|बेवकूफ|बकवास|झगड़ा|लड़ाई|धोखा|पागल|चिढ़|नफरत|मुश्किल|गलत)/.test(lower)) {
+  if (ANGRY_RE.test(lower)) {
     pose = 'angry';
     explicitEmotion = true;
-  } else if (/(khush|khushi|hasna|hasi|hansa|mazak|maza|badiya|badhiya|shandar|mast|waah|\bwah\b|kamal|jashn|badhai|pyaar|pyar|happy|glad|joy|awesome|great|love|win|won|laugh|legend|smile|amazing|best|yay|खुश|खुशी|हँस|हंस|मज़ा|मजा|बढ़िया|शानदार|मस्त|वाह|कमाल|जश्न|बधाई|प्यार|मुस्कुरा|कामयाबी|सफल|जीत)/.test(lower)) {
+  } else if (SAD_RE.test(lower)) {
+    pose = 'sad';
+    explicitEmotion = true;
+  } else if (SHOCKED_RE.test(lower)) {
+    pose = 'shocked';
+    explicitEmotion = true;
+  } else if (HAPPY_RE.test(lower) && !SMUG_RE.test(lower)) {
     pose = 'happy';
     explicitEmotion = true;
-  } else if (/(shock|wow|whoa|secret|crazy|never|suddenly|freaking|panic|oh my|omg|hairan|chauk|baap re|dhamaka|achanak|dar\b|darr|अरे|हैरान|चौंक|अचानक|डर|धमाका|बाप रे)/.test(lower)) {
-    pose = 'shocked';
+  } else if (SMUG_RE.test(lower)) {
+    pose = 'pointing';
     explicitEmotion = true;
   } else if (/\?/.test(text) || /(why|how|wonder|question|think|wait|seriously|soch|sawaal|kyun|kyu|kaise|क्या|क्यों|कैसे|कइसे|सोच|सवाल)/.test(lower)) {
     pose = 'thinking';
@@ -197,7 +209,7 @@ export function detectPose(text, fallbackIndex = 0, prevPose = '') {
     pose = POSE_CYCLE[fallbackIndex % POSE_CYCLE.length];
   }
 
-  // Only avoid repeating neutral/cycled poses — NEVER override an explicit gussa/happy/shocked emotion!
+  // Only avoid repeating neutral/cycled poses — NEVER override an explicit emotion!
   if (!explicitEmotion && pose === prevPose) {
     const idx = POSE_CYCLE.indexOf(pose);
     pose = POSE_CYCLE[(idx + 1) % POSE_CYCLE.length];
@@ -207,22 +219,24 @@ export function detectPose(text, fallbackIndex = 0, prevPose = '') {
 
 export function detectExpression(text, pose, fallbackIndex = 0) {
   const lower = (text || '').toLowerCase();
-  const hasAngry = /(gussa|naraz|chidh|bewakoof|bakwas|jhagda|ladai|chilla|danta|dhoka|pagal|shaitan|angry|mad|furious|hate|stop|worst|disaster|गुस्सा|नाराज़|नाराज|क्रोध|चिल्ला|डाँटा|बेवकूफ|बकवास|झगड़ा|लड़ाई|धोखा|पागल|चिढ़|नफरत)/.test(lower);
-  const hasHappy = /(khush|khushi|hasna|hasi|hansa|mazak|maza|badiya|badhiya|shandar|mast|waah|\bwah\b|kamal|jashn|badhai|pyaar|pyar|happy|glad|joy|laugh|haha|lol|funny|hilarious|best|legend|smile|awesome|great|yay|खुश|खुशी|हँस|हंस|मज़ा|मजा|बढ़िया|शानदार|मस्त|वाह|कमाल|जश्न|बधाई|प्यार|मुस्कुरा)/.test(lower);
 
-  if (hasAngry) {
-    return /(chilla|shout|yell|scream|चिल्ला|!)/.test(lower) ? 'shouting' : 'angry';
+  if (ANGRY_RE.test(lower)) {
+    return /(चिल्ला|shout|yell|scream|!)/i.test(lower) ? 'shouting' : 'angry';
   }
-  if (hasHappy) {
-    return 'laughing';
+  if (SAD_RE.test(lower)) {
+    return 'sad';
   }
-  if (/(shout|yell|freaking|scream|omg|what!|\?!|hairan|chauk|baap re|हैरान|चौंक|बाप रे)/.test(lower)) {
+  if (SHOCKED_RE.test(lower) || /\bwhat\b/i.test(lower) && /[!?]/.test(text)) {
     return 'shocked';
   }
-  if (/(relax|deal|easy|legend|smirk|secret|obviously|cool|boss|chill|chalak|smart|चालाक)/.test(lower)) {
+  if (SMUG_RE.test(lower)) {
     return 'smug';
   }
+  if (HAPPY_RE.test(lower)) {
+    return 'laughing';
+  }
   if (pose === 'angry') return 'angry';
+  if (pose === 'sad') return 'sad';
   if (pose === 'happy') return 'laughing';
   if (pose === 'shocked') return 'shocked';
   if (pose === 'thinking' || /\?/.test(text)) return 'thinking';
@@ -239,7 +253,7 @@ export function detectProps(text, pose, fallbackIndex = 0) {
   if (/(cash|money|dollar|rich|client|paid|million|\bbuy\b|pizza|paisa|paise|rupee|पैसे|पैसा|रुपए|गड्डी)/.test(lower)) props.push('money-stack');
   if (/(\bcard|\bpoker\b|\bdeal\b|\bgame\b|playing|tash|ताश)/.test(lower)) props.push('playing-cards');
   if (/(hairdryer|dryer|blow|drying|hair)/.test(lower)) props.push('hairdryer');
-  if (/(panic|sweat|disaster|freaking|angry|\bugh\b|awkward|embarrass|gussa|मुश्किल|गुस्सा)/.test(lower) || pose === 'angry') props.push('comic-reactions');
+  if (ANGRY_RE.test(lower) || SHOCKED_RE.test(lower) || pose === 'angry' || pose === 'shocked') props.push('comic-reactions');
   if (/\?/.test(text) || pose === 'thinking') props.push('question-mark');
   if (/(idea|secret|\brule\b|\btip\b|learn|brain|smart|\bkey\b|dimag|कुंजी|सफल|दिमाग|तरीका)/.test(lower)) props.push('lightbulb');
   if (/(chart|graph|growth|curve|percent|result|output|business|data|scale|ग्रोथ)/.test(lower)) props.push('charts');
@@ -416,20 +430,54 @@ export function parseScriptToScenes(scriptText, options = {}) {
 
   if (rawLines.length === 0) return [];
 
-  const speakerLineRegex = /^([\p{L}\p{N} /&]{1,24}):\s*(.+)$/u;
-  const speakerHits = rawLines.filter((l) => speakerLineRegex.test(l));
-  const isDialogue = speakerHits.length >= Math.max(2, Math.floor(rawLines.length * 0.5));
+  // Includes \p{M} so Devanagari vowel signs (matras like ा, ू, ी, े, ं, ँ) in राजू:, दादी:, सेठ:, माँ: match cleanly!
+  const speakerLineRegex = /^([\p{L}\p{M}\p{N} /&]{1,28}):\s*(.+)$/u;
+  const inlineColonSplitRegex = /\s+(?=[\p{L}\p{M}\p{N}]{2,20}:\s)/u;
+  const quotePairRegex = /["“]([^"”]{2,})["”]/g;
+
+  // Pre-expand any single line that contains multiple inline `Speaker: ...` turns or quoted dialogue turns
+  const expandedLines = [];
+  for (const line of rawLines) {
+    // 1. Inline multiple colon speakers on one line (e.g., `राजू: रुको! सेठ: भागो मत!`)
+    const inlineParts = line.split(inlineColonSplitRegex).map((p) => p.trim()).filter(Boolean);
+    if (inlineParts.length >= 2 && inlineParts.every((p) => speakerLineRegex.test(p))) {
+      expandedLines.push(...inlineParts);
+      continue;
+    }
+    // 2. Quoted back-and-forth speech (e.g., राजू बोला "क्या बात है?" दादी ने कहा "कुछ नहीं!")
+    const quotes = [...line.matchAll(quotePairRegex)];
+    if (quotes.length >= 2 && !speakerLineRegex.test(line)) {
+      let lastEnd = 0;
+      for (const q of quotes) {
+        const prefix = line.slice(lastEnd, q.index).replace(/^[,.;:\s]+|[,.;:\s]+$/g, '').trim();
+        const quoted = q[1].trim();
+        const matchedChars = detectCharactersInText(prefix);
+        const turnSpeaker = matchedChars[0]
+          ? getCharacter(matchedChars[0]).name
+          : prefix.replace(/\s*(बोला|बोली|ने कहा|कहा|पूछा|said|asked|replied|told).*$/i, '').trim().slice(0, 20);
+        if (quoted) {
+          expandedLines.push(turnSpeaker ? `${turnSpeaker}: ${quoted}` : quoted);
+        }
+        lastEnd = q.index + q[0].length;
+      }
+      continue;
+    }
+    expandedLines.push(line);
+  }
+
+  const speakerHits = expandedLines.filter((l) => speakerLineRegex.test(l));
+  const isDialogue = speakerHits.length >= Math.max(2, Math.floor(expandedLines.length * 0.5));
 
   const speakerRegistry = new Map();
   const motionCycle = CAMERA_MOTIONS.filter((m) => m.id !== 'auto' && m.id !== 'static').map((m) => m.id);
   let rawScenes = [];
 
   if (isDialogue) {
-    for (const line of rawLines) {
+    for (const line of expandedLines) {
       const m = line.match(speakerLineRegex);
       if (m) {
         const speaker = m[1].trim();
-        const body = m[2].trim();
+        const body = m[2].trim().replace(/^["“]|["”]$/g, '');
         if (!speakerRegistry.has(speaker)) {
           const idx = speakerRegistry.size;
           const [defL, defR] = pickDistinctCastPair(idx);
@@ -456,7 +504,23 @@ export function parseScriptToScenes(scriptText, options = {}) {
       }
     }
   } else {
-    for (const line of rawLines) {
+    for (const line of expandedLines) {
+      const m = line.match(speakerLineRegex);
+      if (m) {
+        const speaker = m[1].trim();
+        const body = m[2].trim().replace(/^["“]|["”]$/g, '');
+        if (!speakerRegistry.has(speaker)) {
+          const idx = speakerRegistry.size;
+          const [defL, defR] = pickDistinctCastPair(idx);
+          speakerRegistry.set(speaker, {
+            id: resolveCharacterBySpeaker(speaker, idx % 2 === 0 ? defL : defR),
+            slot: idx % 2 === 0 ? 'left' : 'right',
+            name: speaker,
+          });
+        }
+        rawScenes.push({ speaker, text: body });
+        continue;
+      }
       const sentences = splitIntoSentences(line);
       for (let i = 0; i < sentences.length; i += sentencesPerScene) {
         const chunk = sentences.slice(i, i + sentencesPerScene).join(' ');
@@ -471,6 +535,9 @@ export function parseScriptToScenes(scriptText, options = {}) {
       return listenerIdx % 2 === 0
         ? { pose: 'shocked', expression: 'shocked' }
         : { pose: 'thinking', expression: 'thinking' };
+    }
+    if (speakerPose === 'sad' || speakerExpr === 'sad') {
+      return { pose: 'thinking', expression: 'sad' };
     }
     if (speakerPose === 'happy' || speakerExpr === 'laughing') {
       return listenerIdx % 2 === 0

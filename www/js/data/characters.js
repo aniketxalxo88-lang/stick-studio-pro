@@ -14,6 +14,7 @@ export const POSES = [
   { id: 'happy', label: 'Happy', short: 'Happy' },
   { id: 'angry', label: 'Angry', short: 'Angry' },
   { id: 'shocked', label: 'Shocked', short: 'Shock' },
+  { id: 'sad', label: 'Sad / Crying', short: 'Sad' },
   { id: 'walking', label: 'Walking', short: 'Walk' },
   { id: 'running', label: 'Running', short: 'Run' },
 ];
@@ -25,6 +26,7 @@ export const EXPRESSIONS = [
   { id: 'thinking', label: 'Thinking' },
   { id: 'angry', label: 'Angry' },
   { id: 'shocked', label: 'Shocked' },
+  { id: 'sad', label: 'Sad' },
   { id: 'smug', label: 'Smug' },
   { id: 'shouting', label: 'Shouting' },
 ];

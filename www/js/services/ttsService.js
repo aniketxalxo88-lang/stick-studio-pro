@@ -28,55 +28,64 @@ export function getSampleTextForLang(lang = 'en-US') {
   return 'Welcome to StickStudio Pro! Your voiceover sounds crisp and ready.';
 }
 
-// Distinct voice profiles so every character sounds unique ("alg alg aawaj")
-// even when only 1–2 Hindi/English system voices exist on a phone.
+// Exact voice presets per character archetype so two characters talking back-to-back
+// always sound clearly distinct on both Android native TTS and Web Speech API (hi-IN / bho-IN / en-IN).
 export const CHARACTER_VOICE_PROFILES = {
-  'classic-man':    { label: 'Clear Male',   pitch: 0.96, rate: 1.00, gender: 'male' },
-  'woman':          { label: 'Warm Female',  pitch: 1.24, rate: 1.02, gender: 'female' },
-  'kid':            { label: 'Bright Kid',   pitch: 1.42, rate: 1.08, gender: 'female' },
-  'grandpa':        { label: 'Elder Deep',   pitch: 0.76, rate: 0.86, gender: 'male' },
-  'grandma':        { label: 'Gentle Elder', pitch: 1.12, rate: 0.87, gender: 'female' },
-  'athlete':        { label: 'Energetic',    pitch: 0.98, rate: 1.10, gender: 'male' },
-  'ceo-boss':       { label: 'Bold Boss',    pitch: 0.82, rate: 0.95, gender: 'male' },
-  'office-worker':  { label: 'Calm Man',     pitch: 0.90, rate: 0.98, gender: 'male' },
-  'rich-investor':  { label: 'Smooth Rich',  pitch: 0.84, rate: 0.92, gender: 'male' },
-  'support-agent':  { label: 'Crisp Female', pitch: 1.30, rate: 1.04, gender: 'female' },
-  'shopkeeper':     { label: 'Lively Uncle', pitch: 1.02, rate: 1.05, gender: 'male' },
-  'professor':      { label: 'Wise Tutor',   pitch: 0.88, rate: 0.93, gender: 'male' },
-  'student':        { label: 'Young Boy',    pitch: 1.22, rate: 1.06, gender: 'male' },
-  'scientist':      { label: 'Sharp Geek',   pitch: 1.08, rate: 1.05, gender: 'male' },
-  'coder-gamer':    { label: 'Fast Gamer',   pitch: 1.14, rate: 1.10, gender: 'male' },
-  'police-officer': { label: 'Command',      pitch: 0.80, rate: 0.96, gender: 'male' },
-  'doctor':         { label: 'Reassuring',   pitch: 1.04, rate: 0.94, gender: 'female' },
-  'chef':           { label: 'Cheerful',     pitch: 1.06, rate: 1.03, gender: 'male' },
-  'superhero':      { label: 'Heroic Deep',  pitch: 0.78, rate: 1.00, gender: 'male' },
-  'ninja':          { label: 'Stealth Low',  pitch: 0.86, rate: 0.96, gender: 'male' },
-  'neon-cyberpunk': { label: 'Cyber Edge',   pitch: 1.18, rate: 1.08, gender: 'female' },
-  'shadow-villain': { label: 'Dark Villain', pitch: 0.68, rate: 0.89, gender: 'male' },
-  'ghost':          { label: 'Eerie Soft',   pitch: 1.32, rate: 0.84, gender: 'female' },
-  'robot':          { label: 'Robo Crisp',   pitch: 0.95, rate: 0.98, gender: 'neutral' },
+  // Hero / Young Man: pitch 1.0, rate 0.95
+  'classic-man':    { label: 'Hero / Young Man', pitch: 1.00, rate: 0.95, gender: 'male' },
+  'superhero':      { label: 'Heroic Deep',      pitch: 0.94, rate: 0.96, gender: 'male' },
+  'athlete':        { label: 'Young Energetic',  pitch: 1.02, rate: 1.00, gender: 'male' },
+  'coder-gamer':    { label: 'Young Gamer',      pitch: 1.06, rate: 1.00, gender: 'male' },
+  'scientist':      { label: 'Sharp Scholar',    pitch: 1.04, rate: 0.95, gender: 'male' },
+  'chef':           { label: 'Cheerful Chef',    pitch: 1.03, rate: 0.96, gender: 'male' },
+  'office-worker':  { label: 'Young Man',        pitch: 0.98, rate: 0.95, gender: 'male' },
+  'ninja':          { label: 'Stealth Low',      pitch: 0.86, rate: 0.90, gender: 'male' },
+  'robot':          { label: 'Robo Crisp',       pitch: 0.96, rate: 0.94, gender: 'neutral' },
+
+  // Villain / Boss / Seth: pitch 0.78, rate 0.88 (deep, heavy)
+  'shadow-villain': { label: 'Deep Villain',     pitch: 0.78, rate: 0.88, gender: 'male' },
+  'ceo-boss':       { label: 'Heavy Boss',       pitch: 0.78, rate: 0.88, gender: 'male' },
+  'rich-investor':  { label: 'Seth / Rich',      pitch: 0.78, rate: 0.88, gender: 'male' },
+  'police-officer': { label: 'Command Officer',  pitch: 0.82, rate: 0.90, gender: 'male' },
+
+  // Kid / Boy: pitch 1.28, rate 1.05 (younger, lively)
+  'kid':            { label: 'Lively Kid',       pitch: 1.28, rate: 1.05, gender: 'female' },
+  'student':        { label: 'Young Boy',        pitch: 1.28, rate: 1.05, gender: 'male' },
+
+  // Woman / Girl: pitch 1.22, rate 0.92; Grandma: pitch 1.12, rate 0.92
+  'woman':          { label: 'Warm Woman',       pitch: 1.22, rate: 0.92, gender: 'female' },
+  'support-agent':  { label: 'Crisp Girl',       pitch: 1.24, rate: 0.93, gender: 'female' },
+  'doctor':         { label: 'Calm Female',      pitch: 1.18, rate: 0.92, gender: 'female' },
+  'neon-cyberpunk': { label: 'Cyber Girl',       pitch: 1.22, rate: 0.96, gender: 'female' },
+  'ghost':          { label: 'Eerie Soft',       pitch: 1.26, rate: 0.84, gender: 'female' },
+  'grandma':        { label: 'Grandma',          pitch: 1.12, rate: 0.92, gender: 'female' },
+
+  // Old Man / Elder: pitch 0.85, rate 0.86
+  'grandpa':        { label: 'Elder / Grandpa',  pitch: 0.85, rate: 0.86, gender: 'male' },
+  'professor':      { label: 'Wise Elder',       pitch: 0.85, rate: 0.86, gender: 'male' },
+  'shopkeeper':     { label: 'Elder Uncle',      pitch: 0.88, rate: 0.88, gender: 'male' },
 };
 
 export function getCharacterVoiceProfile(charId, slotIndex = 0, expression = 'neutral') {
-  const base = CHARACTER_VOICE_PROFILES[charId] || { label: 'Standard', pitch: 1.0, rate: 1.0, gender: 'neutral' };
-  let pitch = base.pitch;
+  const base = CHARACTER_VOICE_PROFILES[charId] || { label: 'Standard', pitch: 1.0, rate: 0.95, gender: 'neutral' };
+  // Slight deterministic voice offset per slot so even similar characters clearly sound distinct back-to-back
+  const slotOffset = (slotIndex % 4) * 0.03 * (slotIndex % 2 === 1 ? 1 : -1);
+  let pitch = base.pitch + slotOffset;
   let rate = base.rate;
 
-  // Ensure subtle separation if two identical roles talk back and forth
-  if (slotIndex % 2 === 1 && !CHARACTER_VOICE_PROFILES[charId]) {
-    pitch += 0.14;
-  }
-
-  // Emotion voice modulation (gussa = punchy/faster, happy = lively, shocked = quicker)
+  // Emotion voice modulation (angry = punchier, happy = lively, shocked = faster, sad = softer/slower)
   if (expression === 'angry' || expression === 'shouting') {
     rate *= 1.07;
     pitch = base.pitch < 0.85 ? pitch * 0.95 : pitch * 1.06;
   } else if (expression === 'laughing' || expression === 'happy') {
     rate *= 1.05;
-    pitch *= 1.06;
+    pitch *= 1.05;
   } else if (expression === 'shocked') {
     rate *= 1.08;
-    pitch *= 1.10;
+    pitch *= 1.08;
+  } else if (expression === 'sad') {
+    rate *= 0.90;
+    pitch *= 0.95;
   } else if (expression === 'thinking') {
     rate *= 0.94;
   }

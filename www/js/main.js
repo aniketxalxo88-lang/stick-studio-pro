@@ -317,7 +317,7 @@ function renderScenesTab() {
       // Auto-update face expression & pose live if script mentions gussa/angry/happy/khush/shocked
       const detectedPose = detectPose(sc.text, i, '');
       const detectedExpr = detectExpression(sc.text, detectedPose, i);
-      if (['angry', 'shouting', 'laughing', 'shocked', 'thinking'].includes(detectedExpr)) {
+      if (['angry', 'shouting', 'laughing', 'shocked', 'sad', 'smug', 'thinking'].includes(detectedExpr)) {
         sc.pose = detectedPose;
         sc.expression = detectedExpr;
         const cast = getSceneCast(sc);
