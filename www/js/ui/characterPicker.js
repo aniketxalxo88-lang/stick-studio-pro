@@ -1,17 +1,29 @@
-// Interactive 24-Character Picker Grid with live Canvas thumbnails & 2-character slot support
+// Interactive 24-Character Picker Grid with live Canvas thumbnails & flexible 1–4 character Scene Cast
 
-import { CHARACTERS, CHARACTER_CATEGORIES, getCharacter } from '../data/characters.js';
+import {
+  CHARACTERS,
+  CHARACTER_CATEGORIES,
+  MAX_SCENE_CAST,
+  getCharacter,
+  getSceneCast,
+  getActiveCastIndex,
+  getSlotLabels,
+} from '../data/characters.js';
+import { getCharacterVoiceProfile } from '../services/ttsService.js';
 import { INK_SWATCHES, STROKE_WEIGHTS } from '../data/presets.js';
 import { renderCharacterThumbnail, getBgMeta } from '../engine/renderer.js';
 import { icons } from './icons.js';
 
 export function renderCastPanel(container, state, callbacks) {
-  const { project, activeScene, targetSlot = 'left', charCategory = 'all', charSearch = '' } = state;
+  const { project, activeScene, targetSlotIndex = 0, charCategory = 'all', charSearch = '' } = state;
   const bgMeta = getBgMeta(activeScene?.background || project.background);
 
-  const leftChar = getCharacter(activeScene?.charLeft || 'classic-man');
-  const rightChar = getCharacter(activeScene?.charRight || 'professor');
-  const dualMode = Boolean(activeScene?.dualMode);
+  const cast = getSceneCast(activeScene);
+  const castCount = cast.length;
+  const labels = getSlotLabels(castCount);
+  const activeIdx = getActiveCastIndex(activeScene, castCount);
+  const safeTargetIdx = Math.max(0, Math.min(castCount - 1, Number(targetSlotIndex) || 0));
+  const usedIds = new Set(cast.map((m) => m.charId));
 
   const filtered = CHARACTERS.filter((c) => {
     const matchCat = charCategory === 'all' || c.category === charCategory;
@@ -19,43 +31,49 @@ export function renderCastPanel(container, state, callbacks) {
     return matchCat && matchQ;
   });
 
+  const gridColsClass = castCount >= 3 ? 'quad' : castCount === 2 ? 'dual' : 'single';
+
   container.innerHTML = `
     <div class="panel-section">
       <div class="slot-toolbar">
-        <label class="toggle-chip ${dualMode ? 'active' : ''}">
-          <input type="checkbox" id="toggle-dual-mode" ${dualMode ? 'checked' : ''} />
-          <span>2-Character Dialogue</span>
-        </label>
-        ${dualMode ? `<button type="button" class="btn btn-sm btn-ghost" id="btn-swap-chars" title="Swap Left & Right">${icons.swap()} Swap</button>` : ''}
+        <span class="field-label" style="margin:0;">Scene Cast (${castCount} / ${MAX_SCENE_CAST})</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          ${castCount >= 2 ? `<button type="button" class="btn btn-sm btn-ghost" id="btn-swap-chars" title="Rotate character positions">${icons.swap()} ${castCount === 2 ? 'Swap' : 'Rotate'}</button>` : ''}
+          <button type="button" class="btn btn-sm btn-primary" id="btn-add-cast-slot" ${castCount >= MAX_SCENE_CAST ? 'disabled' : ''}>+ Add Character</button>
+        </div>
       </div>
 
-      <div class="active-slots ${dualMode ? 'dual' : 'single'}">
-        <button type="button" class="slot-card ${targetSlot === 'left' ? 'selected' : ''}" data-slot="left">
-          <canvas class="slot-thumb" width="72" height="72" data-char-id="${leftChar.id}"></canvas>
-          <div class="slot-meta">
-            <span class="slot-label">${dualMode ? 'Slot 1 · Left' : 'Lead Character'}</span>
-            <strong>${leftChar.name}</strong>
-            ${dualMode && activeScene?.activeSlot === 'left' ? '<span class="speaking-pill">Active</span>' : ''}
-          </div>
-        </button>
-
-        ${dualMode ? `
-        <button type="button" class="slot-card ${targetSlot === 'right' ? 'selected' : ''}" data-slot="right">
-          <canvas class="slot-thumb" width="72" height="72" data-char-id="${rightChar.id}"></canvas>
-          <div class="slot-meta">
-            <span class="slot-label">Slot 2 · Right</span>
-            <strong>${rightChar.name}</strong>
-            ${activeScene?.activeSlot === 'right' ? '<span class="speaking-pill">Active</span>' : ''}
-          </div>
-        </button>` : ''}
+      <div class="active-slots ${gridColsClass}">
+        ${cast.map((member, idx) => {
+          const ch = getCharacter(member.charId);
+          const vProf = getCharacterVoiceProfile(member.charId, idx, member.expression || 'neutral');
+          const isSelected = idx === safeTargetIdx;
+          const isSpeaker = idx === activeIdx;
+          return `
+            <div class="slot-card ${isSelected ? 'selected' : ''}" data-slot-idx="${idx}" role="button" tabindex="0">
+              <canvas class="slot-thumb" width="72" height="72" data-char-id="${ch.id}"></canvas>
+              <div class="slot-meta">
+                <span class="slot-label">${labels[idx]}</span>
+                <strong>${ch.name}</strong>
+                <div class="slot-badges">
+                  <span class="voice-pill" title="Auto TTS voice profile">${vProf.label}</span>
+                  ${castCount >= 2 && isSpeaker ? '<span class="speaking-pill">Active</span>' : ''}
+                </div>
+              </div>
+              ${castCount > 1 ? `<button type="button" class="slot-remove-btn" data-remove-slot="${idx}" title="Remove ${ch.name}" aria-label="Remove ${ch.name}">×</button>` : ''}
+            </div>
+          `;
+        }).join('')}
       </div>
 
-      ${dualMode ? `
-      <div class="field-row compact-row">
-        <span class="field-label">Active Speaker</span>
-        <div class="seg-group">
-          <button type="button" class="seg-btn ${activeScene?.activeSlot === 'left' ? 'active' : ''}" data-speaker-slot="left">${leftChar.name}</button>
-          <button type="button" class="seg-btn ${activeScene?.activeSlot === 'right' ? 'active' : ''}" data-speaker-slot="right">${rightChar.name}</button>
+      ${castCount >= 2 ? `
+      <div class="field-row compact-row" style="margin-top:10px;">
+        <span class="field-label">Active Speaker (Distinct Voice)</span>
+        <div class="seg-group seg-wrap">
+          ${cast.map((member, idx) => {
+            const ch = getCharacter(member.charId);
+            return `<button type="button" class="seg-btn ${idx === activeIdx ? 'active' : ''}" data-speaker-idx="${idx}">${labels[idx]} · ${ch.name}</button>`;
+          }).join('')}
         </div>
       </div>` : ''}
     </div>
@@ -87,6 +105,9 @@ export function renderCastPanel(container, state, callbacks) {
     </div>
 
     <div class="panel-section">
+      <div class="section-head-inline" style="margin-bottom:6px;">
+        <span class="field-label" style="margin:0;">Pick for: <strong>${labels[safeTargetIdx]}</strong> (${getCharacter(cast[safeTargetIdx].charId).name})</span>
+      </div>
       <div class="picker-filters">
         <input type="search" id="char-search" class="input input-sm" placeholder="Search 24 characters..." value="${charSearch}" />
         <div class="chip-scroll">
@@ -98,13 +119,13 @@ export function renderCastPanel(container, state, callbacks) {
 
       <div class="char-grid">
         ${filtered.map((ch) => {
-          const isPicked =
-            (targetSlot === 'left' && activeScene?.charLeft === ch.id) ||
-            (targetSlot === 'right' && dualMode && activeScene?.charRight === ch.id);
+          const isPicked = cast[safeTargetIdx]?.charId === ch.id;
+          const inScene = !isPicked && usedIds.has(ch.id);
           return `
-            <button type="button" class="char-card ${isPicked ? 'picked' : ''}" data-pick-char="${ch.id}">
+            <button type="button" class="char-card ${isPicked ? 'picked' : ''} ${inScene ? 'in-scene' : ''}" data-pick-char="${ch.id}">
               <canvas class="char-thumb" width="96" height="96" data-char-id="${ch.id}"></canvas>
               <span class="char-name">${ch.name}</span>
+              ${inScene ? '<span class="in-scene-dot">In Cast</span>' : ''}
             </button>
           `;
         }).join('')}
@@ -122,34 +143,43 @@ export function renderCastPanel(container, state, callbacks) {
   });
 
   // Wire events
-  container.querySelector('#toggle-dual-mode')?.addEventListener('change', (e) => {
-    callbacks.onToggleDual(e.target.checked);
+  container.querySelector('#btn-add-cast-slot')?.addEventListener('click', () => {
+    callbacks.onAddCastSlot?.();
   });
   container.querySelector('#btn-swap-chars')?.addEventListener('click', () => {
-    callbacks.onSwapChars();
+    callbacks.onRotateCast?.();
   });
-  container.querySelectorAll('[data-slot]').forEach((btn) => {
-    btn.addEventListener('click', () => callbacks.onSelectSlot(btn.dataset.slot));
+  container.querySelectorAll('[data-slot-idx]').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('[data-remove-slot]')) return;
+      callbacks.onSelectSlot?.(Number(card.dataset.slotIdx));
+    });
   });
-  container.querySelectorAll('[data-speaker-slot]').forEach((btn) => {
-    btn.addEventListener('click', () => callbacks.onSetSpeakerSlot(btn.dataset.speakerSlot));
+  container.querySelectorAll('[data-remove-slot]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      callbacks.onRemoveCastSlot?.(Number(btn.dataset.removeSlot));
+    });
+  });
+  container.querySelectorAll('[data-speaker-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => callbacks.onSetSpeakerIndex?.(Number(btn.dataset.speakerIdx)));
   });
   container.querySelectorAll('[data-cat]').forEach((btn) => {
-    btn.addEventListener('click', () => callbacks.onFilterCategory(btn.dataset.cat));
+    btn.addEventListener('click', () => callbacks.onFilterCategory?.(btn.dataset.cat));
   });
   container.querySelector('#char-search')?.addEventListener('input', (e) => {
-    callbacks.onSearch(e.target.value);
+    callbacks.onSearch?.(e.target.value);
   });
   container.querySelectorAll('[data-pick-char]').forEach((btn) => {
-    btn.addEventListener('click', () => callbacks.onPickCharacter(btn.dataset.pickChar));
+    btn.addEventListener('click', () => callbacks.onPickCharacter?.(btn.dataset.pickChar));
   });
   container.querySelectorAll('[data-ink]').forEach((btn) => {
-    btn.addEventListener('click', () => callbacks.onSetInk(btn.dataset.ink));
+    btn.addEventListener('click', () => callbacks.onSetInk?.(btn.dataset.ink));
   });
   container.querySelector('#custom-ink-color')?.addEventListener('input', (e) => {
-    callbacks.onSetInk(e.target.value);
+    callbacks.onSetInk?.(e.target.value);
   });
   container.querySelectorAll('[data-stroke]').forEach((btn) => {
-    btn.addEventListener('click', () => callbacks.onSetStroke(btn.dataset.stroke));
+    btn.addEventListener('click', () => callbacks.onSetStroke?.(btn.dataset.stroke));
   });
 }

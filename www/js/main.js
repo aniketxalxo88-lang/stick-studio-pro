@@ -11,7 +11,16 @@ import {
   SAMPLE_SCRIPTS,
   createDefaultProject,
 } from './data/presets.js';
-import { POSES, EXPRESSIONS, getCharacter } from './data/characters.js';
+import {
+  CHARACTERS,
+  POSES,
+  EXPRESSIONS,
+  MAX_SCENE_CAST,
+  getCharacter,
+  getSceneCast,
+  getActiveCastIndex,
+  syncLegacyCastFields,
+} from './data/characters.js';
 import {
   parseScriptToScenes,
   countWords,
@@ -19,6 +28,7 @@ import {
   formatTime,
   getTotalDuration,
   detectPose,
+  detectExpression,
   createBubbleText,
   autoRandomizeScenes,
 } from './services/scriptParser.js';
@@ -44,7 +54,7 @@ const state = {
   project: createDefaultProject('16:9'),
   activeSceneIndex: 0,
   activeTab: 'script',
-  targetSlot: 'left',
+  targetSlotIndex: 0,
   charCategory: 'all',
   charSearch: '',
   isPlaying: false,
@@ -243,7 +253,14 @@ function renderScenesTab() {
   list.innerHTML = scenes
     .map((sc, idx) => {
       const isAct = idx === state.activeSceneIndex;
-      const charName = getCharacter(sc.charLeft).name;
+      const cast = getSceneCast(sc);
+      const castNames = cast.map((m) => getCharacter(m.charId).name);
+      const castSummary =
+        cast.length === 1
+          ? castNames[0]
+          : cast.length === 2
+            ? `Dialogue · ${castNames[0]} & ${castNames[1]}`
+            : `Group (${cast.length}) · ${castNames.join(', ')}`;
       return `
         <article class="scene-card ${isAct ? 'active' : ''}" data-scene-idx="${idx}">
           <div class="scene-card-head">
@@ -262,9 +279,9 @@ function renderScenesTab() {
             </select>
             <input type="number" class="input" style="padding:5px 7px;font-size:12px;" min="1.5" max="30" step="0.5" value="${sc.duration}" data-edit-dur="${idx}" title="Scene duration in seconds" />
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:var(--text-muted);">
-            <span>${sc.dualMode ? `Dialogue · ${charName} & ${getCharacter(sc.charRight).name}` : charName}</span>
-            <span>${sc.audioSynced ? 'Voice Synced' : 'Auto-Timed'}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:var(--text-muted);gap:8px;">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${castSummary}</span>
+            <span style="flex-shrink:0;">${sc.audioSynced ? 'Voice Synced' : 'Auto-Timed'}</span>
           </div>
           ${isAct ? `
             <div class="pose-grid">
@@ -297,6 +314,20 @@ function renderScenesTab() {
       sc.text = el.value;
       sc.duration = estimateSpeechDuration(sc.text, state.project.ttsSpeed);
       sc.audioSynced = false;
+      // Auto-update face expression & pose live if script mentions gussa/angry/happy/khush/shocked
+      const detectedPose = detectPose(sc.text, i, '');
+      const detectedExpr = detectExpression(sc.text, detectedPose, i);
+      if (['angry', 'shouting', 'laughing', 'shocked', 'thinking'].includes(detectedExpr)) {
+        sc.pose = detectedPose;
+        sc.expression = detectedExpr;
+        const cast = getSceneCast(sc);
+        const aIdx = getActiveCastIndex(sc, cast.length);
+        if (cast[aIdx]) {
+          cast[aIdx].pose = detectedPose;
+          cast[aIdx].expression = detectedExpr;
+        }
+        syncLegacyCastFields(sc);
+      }
       if (sc.props?.includes('speech-bubble') && !sc.bubbleText) {
         sc.bubbleText = createBubbleText(sc.text);
       }
@@ -308,7 +339,12 @@ function renderScenesTab() {
   list.querySelectorAll('[data-edit-pose]').forEach((el) => {
     el.addEventListener('change', () => {
       const i = Number(el.dataset.editPose);
-      state.project.scenes[i].pose = el.value;
+      const sc = state.project.scenes[i];
+      sc.pose = el.value;
+      const cast = getSceneCast(sc);
+      const aIdx = getActiveCastIndex(sc, cast.length);
+      if (cast[aIdx]) cast[aIdx].pose = el.value;
+      syncLegacyCastFields(sc);
       scheduleAutoSave();
       renderScenesTab();
     });
@@ -318,6 +354,10 @@ function renderScenesTab() {
       const sc = getActiveScene();
       if (!sc) return;
       sc.pose = btn.dataset.quickPose;
+      const cast = getSceneCast(sc);
+      const aIdx = getActiveCastIndex(sc, cast.length);
+      if (cast[aIdx]) cast[aIdx].pose = btn.dataset.quickPose;
+      syncLegacyCastFields(sc);
       scheduleAutoSave();
       renderScenesTab();
     });
@@ -327,6 +367,10 @@ function renderScenesTab() {
       const sc = getActiveScene();
       if (!sc) return;
       sc.expression = btn.dataset.quickExpr;
+      const cast = getSceneCast(sc);
+      const aIdx = getActiveCastIndex(sc, cast.length);
+      if (cast[aIdx]) cast[aIdx].expression = btn.dataset.quickExpr;
+      syncLegacyCastFields(sc);
       scheduleAutoSave();
       renderScenesTab();
     });
@@ -382,43 +426,90 @@ function renderDesktopTimeline() {
 
 function renderCast() {
   const container = $('#pane-cast');
+  const activeSc = getActiveScene();
+  const cast = getSceneCast(activeSc);
+  if (state.targetSlotIndex >= cast.length) state.targetSlotIndex = Math.max(0, cast.length - 1);
+
   renderCastPanel(
     container,
     {
       project: state.project,
-      activeScene: getActiveScene(),
-      targetSlot: state.targetSlot,
+      activeScene: activeSc,
+      targetSlotIndex: state.targetSlotIndex,
       charCategory: state.charCategory,
       charSearch: state.charSearch,
     },
     {
-      onToggleDual(checked) {
+      onAddCastSlot() {
         const sc = getActiveScene();
         if (!sc) return;
-        sc.dualMode = checked;
-        if (!checked) state.targetSlot = 'left';
+        const curCast = getSceneCast(sc);
+        if (curCast.length >= MAX_SCENE_CAST) {
+          showToast(`Max ${MAX_SCENE_CAST} characters per scene`);
+          return;
+        }
+        const usedIds = new Set(curCast.map((m) => m.charId));
+        const nextChar = CHARACTERS.find((c) => !usedIds.has(c.id)) || CHARACTERS[curCast.length % CHARACTERS.length];
+        curCast.push({
+          charId: nextChar.id,
+          pose: curCast.length % 2 === 0 ? 'explaining' : 'thinking',
+          expression: 'auto',
+        });
+        sc.cast = curCast;
+        state.targetSlotIndex = curCast.length - 1;
+        syncLegacyCastFields(sc);
+        scheduleAutoSave();
+        renderCast();
+        renderScenesTab();
+        showToast(`Added ${nextChar.name} (${curCast.length}/${MAX_SCENE_CAST})`);
+      },
+      onRemoveCastSlot(idx) {
+        const sc = getActiveScene();
+        if (!sc) return;
+        const curCast = getSceneCast(sc);
+        if (curCast.length <= 1) return;
+        const removed = getCharacter(curCast[idx]?.charId).name;
+        curCast.splice(idx, 1);
+        sc.cast = curCast;
+        if (sc.activeCastIndex >= curCast.length) sc.activeCastIndex = curCast.length - 1;
+        if (state.targetSlotIndex >= curCast.length) state.targetSlotIndex = curCast.length - 1;
+        syncLegacyCastFields(sc);
+        scheduleAutoSave();
+        renderCast();
+        renderScenesTab();
+        showToast(`Removed ${removed}`);
+      },
+      onRotateCast() {
+        const sc = getActiveScene();
+        if (!sc) return;
+        const curCast = getSceneCast(sc);
+        if (curCast.length < 2) return;
+        // Rotate right by 1 slot (simple swap for 2 characters)
+        const last = curCast.pop();
+        curCast.unshift(last);
+        sc.cast = curCast;
+        sc.activeCastIndex = (getActiveCastIndex(sc, curCast.length) + 1) % curCast.length;
+        syncLegacyCastFields(sc);
         scheduleAutoSave();
         renderCast();
         renderScenesTab();
       },
-      onSwapChars() {
-        const sc = getActiveScene();
-        if (!sc) return;
-        const tmp = sc.charLeft;
-        sc.charLeft = sc.charRight;
-        sc.charRight = tmp;
-        scheduleAutoSave();
+      onSelectSlot(idx) {
+        state.targetSlotIndex = idx;
         renderCast();
       },
-      onSelectSlot(slot) {
-        state.targetSlot = slot;
-        renderCast();
-      },
-      onSetSpeakerSlot(slot) {
+      onSetSpeakerIndex(idx) {
         const sc = getActiveScene();
         if (!sc) return;
-        sc.activeSlot = slot;
-        sc.speaker = getCharacter(slot === 'left' ? sc.charLeft : sc.charRight).name;
+        const curCast = getSceneCast(sc);
+        const clamped = Math.max(0, Math.min(curCast.length - 1, idx));
+        sc.activeCastIndex = clamped;
+        const spMember = curCast[clamped];
+        sc.speaker = spMember.name || getCharacter(spMember.charId).name;
+        // Carry over the scene's current emotion/pose so switching speaker keeps angry/happy expressions active
+        if (sc.pose) spMember.pose = sc.pose;
+        if (sc.expression && sc.expression !== 'auto') spMember.expression = sc.expression;
+        syncLegacyCastFields(sc);
         scheduleAutoSave();
         renderCast();
       },
@@ -439,11 +530,15 @@ function renderCast() {
       onPickCharacter(charId) {
         const sc = getActiveScene();
         if (!sc) return;
-        if (sc.dualMode && state.targetSlot === 'right') {
-          sc.charRight = charId;
-        } else {
-          sc.charLeft = charId;
+        const curCast = getSceneCast(sc);
+        const safeIdx = Math.max(0, Math.min(curCast.length - 1, state.targetSlotIndex));
+        curCast[safeIdx].charId = charId;
+        delete curCast[safeIdx].name;
+        sc.cast = curCast;
+        if (safeIdx === getActiveCastIndex(sc, curCast.length) && curCast.length >= 2) {
+          sc.speaker = getCharacter(charId).name;
         }
+        syncLegacyCastFields(sc);
         scheduleAutoSave();
         renderCast();
         renderScenesTab();
@@ -672,24 +767,23 @@ function selectScene(index) {
 
 function addScene() {
   const active = getActiveScene();
-  const newScene = {
+  const baseCast = active ? getSceneCast(active).map((m) => ({ ...m })) : [{ charId: 'classic-man', pose: 'explaining', expression: 'auto' }];
+  const newScene = syncLegacyCastFields({
     id: `scene_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
     text: 'Here is a new key point to share with your viewers.',
     speaker: '',
     duration: 4.0,
     pose: 'explaining',
-    poseRight: 'thinking',
-    charLeft: active?.charLeft || 'classic-man',
-    charRight: active?.charRight || 'professor',
-    dualMode: Boolean(active?.dualMode),
-    activeSlot: 'left',
+    expression: 'auto',
+    cast: baseCast,
+    activeCastIndex: 0,
     background: null,
     cameraMotion: 'zoom-in',
     props: [],
     bubbleText: '',
     lang: state.project.ttsLang || 'en-US',
     audioSynced: false,
-  };
+  });
   const insertAt = state.project.scenes.length > 0 ? state.activeSceneIndex + 1 : 0;
   state.project.scenes.splice(insertAt, 0, newScene);
   state.activeSceneIndex = insertAt;
@@ -751,11 +845,18 @@ function updateTimecodeUI() {
 function speakCurrentSceneIfPlaying() {
   const sc = getActiveScene();
   if (!sc || !sc.text) return;
+  const cast = getSceneCast(sc);
+  const activeIdx = getActiveCastIndex(sc, cast.length);
+  const speakerMember = cast[activeIdx] || cast[0];
+
   ttsService.speak(sc.text, {
-    lang: sc.lang || state.project.ttsLang || 'en-US',
+    lang: state.project.ttsLang === 'bho-IN' ? 'bho-IN' : (sc.lang || state.project.ttsLang || 'en-US'),
     voiceName: state.project.ttsVoiceName,
     speed: state.project.ttsSpeed,
     pitch: state.project.ttsPitch,
+    charId: speakerMember?.charId,
+    slotIndex: activeIdx,
+    expression: sc.expression || speakerMember?.expression || 'neutral',
     onStart: () => {
       state.speakingNow = true;
     },
@@ -1015,12 +1116,20 @@ function bindEvents() {
       state.speakingNow = false;
       return;
     }
-    showToast('Speaking & syncing scene duration...');
+    const cast = getSceneCast(sc);
+    const activeIdx = getActiveCastIndex(sc, cast.length);
+    const speakerMember = cast[activeIdx] || cast[0];
+    const speakerName = speakerMember?.name || getCharacter(speakerMember?.charId).name;
+
+    showToast(`Speaking as ${speakerName}...`);
     const res = await ttsService.speak(sc.text, {
       lang: state.project.ttsLang === 'bho-IN' ? 'bho-IN' : (sc.lang || state.project.ttsLang),
       voiceName: state.project.ttsVoiceName,
       speed: state.project.ttsSpeed,
       pitch: state.project.ttsPitch,
+      charId: speakerMember?.charId,
+      slotIndex: activeIdx,
+      expression: sc.expression || speakerMember?.expression || 'neutral',
       onStart: () => (state.speakingNow = true),
       onEnd: () => (state.speakingNow = false),
     });
@@ -1031,7 +1140,7 @@ function bindEvents() {
       renderScenesTab();
       renderDesktopTimeline();
       updateTimecodeUI();
-      showToast(`Synced to ${res.duration.toFixed(1)}s (${res.provider})`);
+      showToast(`${speakerName} (${res.voiceProfile || 'Voice'}) · ${res.duration.toFixed(1)}s`);
     }
   });
 

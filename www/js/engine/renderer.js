@@ -3,6 +3,7 @@
 // and consistent rounded anti-aliased strokes.
 
 import { BACKGROUNDS, STROKE_WEIGHTS } from '../data/presets.js';
+import { getSceneCast, getActiveCastIndex, getSlotLayout } from '../data/characters.js';
 import { drawBackground, normalizeBgId } from './backgrounds.js';
 import { drawStickman } from './stickmanRig.js';
 import { drawProps } from './props.js';
@@ -105,89 +106,49 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
     // 2. Storytime Props (with subtle contact shadows)
     drawProps(ctx, w, h, scene, sceneTime, progress, bgMeta.isDark);
 
-    // 3. Cartoon Stickman Character(s)
+    // 3. Cartoon Stickman Character(s) — supports flexible 1 to 4 character scene casts!
     const floorY = isPortrait ? h * 0.725 : h * 0.78;
-    const charHeight = isPortrait ? h * 0.34 : h * 0.56;
-    const dual = Boolean(scene.dualMode);
-    const activeSlot = scene.activeSlot || 'left';
+    const baseCharHeight = isPortrait ? h * 0.34 : h * 0.56;
+    const cast = getSceneCast(scene);
+    const castCount = cast.length;
+    const activeIdx = getActiveCastIndex(scene, castCount);
+    const hasRightProp = (scene.props || []).length > 0 && !isPortrait && castCount === 1;
+    const layout = getSlotLayout(castCount, w, h, hasRightProp);
     const rigPrefix = isExport ? 'exp-' : 'stage-';
 
-    if (dual) {
-      const leftX = isPortrait ? w * 0.29 : w * 0.31;
-      const rightX = isPortrait ? w * 0.71 : w * 0.69;
+    cast.forEach((member, i) => {
+      const slot = layout.slots[i];
+      const isSpeaker = i === activeIdx;
+      const memberPose = isSpeaker
+        ? (scene.pose || member.pose || 'explaining')
+        : (member.pose || (i % 2 === 0 ? 'thinking' : 'happy'));
+      const isMoving = memberPose === 'walking' || memberPose === 'running';
+      const motionDrift = isMoving
+        ? castCount === 1
+          ? (progress - 0.5) * w * 0.28
+          : Math.sin(sceneTime * 1.4 + i) * w * (castCount >= 3 ? 0.015 : 0.028)
+        : 0;
+      const slideSign = castCount === 1 ? -0.6 : slot.facing === 1 ? -1 : 1;
 
-      const driftL =
-        scene.pose === 'walking' || scene.pose === 'running'
-          ? Math.sin(sceneTime * 1.4) * w * 0.03
-          : 0;
-      const driftR =
-        scene.poseRight === 'walking' || scene.poseRight === 'running'
-          ? Math.sin(sceneTime * 1.4 + 1) * w * 0.03
-          : 0;
-
-      // Left character glides in gently from left
       drawStickman(ctx, {
-        rigKey: `${rigPrefix}left`,
-        charId: scene.charLeft || 'classic-man',
-        x: leftX + driftL - enterSlide,
+        rigKey: `${rigPrefix}slot-${i}`,
+        charId: member.charId || 'classic-man',
+        x: slot.x + motionDrift + slideSign * enterSlide * (castCount >= 3 ? 0.7 : 1),
         y: floorY,
-        height: charHeight * 0.96,
+        height: baseCharHeight * layout.scale,
         enterScale: enterPop,
-        pose: activeSlot === 'left' ? scene.pose || 'explaining' : scene.pose === 'happy' ? 'happy' : 'thinking',
-        expression: activeSlot === 'left' ? scene.expression || 'auto' : 'auto',
-        time: globalTime,
-        facing: 1,
+        pose: memberPose,
+        expression: isSpeaker ? (scene.expression || member.expression || 'auto') : (member.expression || 'auto'),
+        time: globalTime + i * 0.55,
+        facing: slot.facing,
         inkOverride: project.inkColor,
         strokeMultiplier: strokeMult,
         bgIsDark: bgMeta.isDark,
-        speaking: speaking && activeSlot === 'left',
-        dimmed: speaking && activeSlot !== 'left',
-        seed: 2 + sceneIndex,
+        speaking: speaking && isSpeaker,
+        dimmed: speaking && castCount > 1 && !isSpeaker,
+        seed: 2 + sceneIndex * 3 + i * 7,
       });
-
-      // Right character glides in gently from right
-      drawStickman(ctx, {
-        rigKey: `${rigPrefix}right`,
-        charId: scene.charRight || 'professor',
-        x: rightX + driftR + enterSlide,
-        y: floorY,
-        height: charHeight * 0.96,
-        enterScale: enterPop,
-        pose: activeSlot === 'right' ? scene.pose || 'explaining' : scene.poseRight || 'thinking',
-        expression: activeSlot === 'right' ? scene.expression || 'auto' : 'auto',
-        time: globalTime + 0.6,
-        facing: -1,
-        inkOverride: project.inkColor,
-        strokeMultiplier: strokeMult,
-        bgIsDark: bgMeta.isDark,
-        speaking: speaking && activeSlot === 'right',
-        dimmed: speaking && activeSlot !== 'right',
-        seed: 9 + sceneIndex,
-      });
-    } else {
-      const hasRightProp = (scene.props || []).length > 0 && !isPortrait;
-      const baseX = hasRightProp ? w * 0.38 : w * 0.5;
-      const isMoving = scene.pose === 'walking' || scene.pose === 'running';
-      const travelX = isMoving ? (progress - 0.5) * w * 0.28 : 0;
-
-      drawStickman(ctx, {
-        rigKey: `${rigPrefix}solo`,
-        charId: scene.charLeft || 'classic-man',
-        x: baseX + travelX - enterSlide * 0.6,
-        y: floorY,
-        height: charHeight,
-        enterScale: enterPop,
-        pose: scene.pose || 'explaining',
-        expression: scene.expression || 'auto',
-        time: globalTime,
-        facing: 1,
-        inkOverride: project.inkColor,
-        strokeMultiplier: strokeMult,
-        bgIsDark: bgMeta.isDark,
-        speaking,
-        seed: 3 + sceneIndex,
-      });
-    }
+    });
   } else {
     drawStickman(ctx, {
       rigKey: 'stage-empty',
@@ -212,6 +173,7 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
 
   // 5. Crisp YouTube-style bottom captions (screen-locked, unaffected by camera pan/zoom)
   if (!isThumbnail && project.showCaptions && scene?.text) {
+    const captionCastCount = getSceneCast(scene).length;
     drawCaptions(
       ctx,
       w,
@@ -220,7 +182,7 @@ export function renderSceneFrame(ctx, w, h, project, scene, options = {}) {
       progress,
       project.captionStyle || 'youtube-yellow',
       bgMeta.isDark,
-      scene.dualMode ? scene.speaker : ''
+      captionCastCount >= 2 ? scene.speaker : ''
     );
   }
 

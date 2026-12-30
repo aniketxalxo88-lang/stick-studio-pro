@@ -2,6 +2,8 @@
 // Anchors props naturally to tables/surfaces, character hand height, or neat upper-side corners
 // with sensible scale — NO random floating sky props or mismatched shadows!
 
+import { getSceneCast, getActiveCastIndex, getSlotLayout } from '../data/characters.js';
+
 function easeOutBack(x) {
   const c1 = 1.6;
   const c3 = c1 + 1;
@@ -18,23 +20,19 @@ export function drawProps(ctx, w, h, scene, sceneTime, sceneProgress, bgIsDark) 
 
   const isPortrait = h > w;
   const floorY = isPortrait ? h * 0.725 : h * 0.78;
-  const charHeight = isPortrait ? h * 0.34 : h * 0.56;
+  const cast = getSceneCast(scene);
+  const castCount = cast.length;
+  const activeIdx = getActiveCastIndex(scene, castCount);
+  const hasRightProp = !isPortrait && castCount === 1 && propList.length > 0;
+  const layout = getSlotLayout(castCount, w, h, hasRightProp);
+  const charHeight = (isPortrait ? h * 0.34 : h * 0.56) * layout.scale;
   const unit = Math.min(w, h) * (isPortrait ? 0.088 : 0.085);
   const outline = '#111317';
   const accent = bgIsDark ? '#00F0FF' : '#FF6B35';
-  const dual = Boolean(scene.dualMode);
-  const activeSlot = scene.activeSlot || 'left';
 
-  // Compute speaker anchor positions matching renderer.js
-  const hasRightProp = !isPortrait && !dual && propList.length > 0;
-  const speakerX = dual
-    ? activeSlot === 'right'
-      ? isPortrait ? w * 0.71 : w * 0.69
-      : isPortrait ? w * 0.29 : w * 0.31
-    : hasRightProp
-      ? w * 0.38
-      : w * 0.5;
-  const speakerFacing = dual && activeSlot === 'right' ? -1 : 1;
+  const speakerSlot = layout.slots[activeIdx] || layout.slots[0];
+  const speakerX = speakerSlot.x;
+  const speakerFacing = speakerSlot.facing;
 
   let surfaceIdx = 0;
   let handIdx = 0;
@@ -53,39 +51,40 @@ export function drawProps(ctx, w, h, scene, sceneTime, sceneProgress, bgIsDark) 
 
     if (SURFACE_PROPS.has(propId)) {
       // Grounded on table/desk/corner floor surface — NEVER high in the sky
-      if (dual) {
-        x = surfaceIdx === 0 ? w * 0.5 : activeSlot === 'left' ? w * 0.16 : w * 0.84;
-      } else {
+      if (castCount === 1) {
         x = surfaceIdx === 0 ? (isPortrait ? w * 0.76 : w * 0.73) : (isPortrait ? w * 0.24 : w * 0.18);
+      } else if (castCount === 2) {
+        x = surfaceIdx === 0 ? w * 0.5 : activeIdx === 0 ? w * 0.14 : w * 0.86;
+      } else {
+        // Group scenes (3–4 chars): tuck neatly to outer edges so nobody gets blocked
+        x = surfaceIdx === 0 ? w * 0.085 : w * 0.915;
       }
-      y = floorY - unit * 0.56;
-      propScale = scale * (propId === 'charts' ? 0.92 : 0.78);
+      y = floorY - unit * (castCount >= 3 ? 0.46 : 0.56);
+      propScale = scale * (propId === 'charts' ? 0.86 : castCount >= 3 ? 0.64 : 0.78);
       drawGroundShadow = true;
       surfaceIdx++;
     } else if (HAND_PROPS.has(propId)) {
       // Neat handheld/chest level right beside the active speaker
-      const sideOffset = isPortrait ? w * 0.16 : w * 0.11;
-      x = Math.max(w * 0.12, Math.min(w * 0.88, speakerX + speakerFacing * sideOffset + handIdx * 24 * speakerFacing));
-      y = floorY - charHeight * 0.44;
+      const sideOffset = castCount >= 3 ? (isPortrait ? w * 0.095 : w * 0.075) : (isPortrait ? w * 0.15 : w * 0.11);
+      x = Math.max(w * 0.08, Math.min(w * 0.92, speakerX + speakerFacing * sideOffset + handIdx * 22 * speakerFacing));
+      y = floorY - charHeight * 0.45;
       bob = Math.sin(sceneTime * 2.8 + idx) * (unit * 0.04);
-      propScale = scale * 0.72;
+      propScale = scale * (castCount >= 3 ? 0.60 : 0.72);
       handIdx++;
     } else if (propId === 'speech-bubble') {
-      // Crisp side-corner comic bubble beside/above speaker's head (no ground shadow)
-      x = dual
-        ? activeSlot === 'right'
-          ? Math.min(w * 0.78, speakerX + w * 0.04)
-          : Math.max(w * 0.22, speakerX - w * 0.04)
-        : Math.min(w * 0.76, speakerX + (isPortrait ? w * 0.08 : w * 0.24));
-      y = Math.max(h * 0.16, floorY - charHeight * 1.06);
-      propScale = scale * 0.88;
+      // Crisp side-corner comic bubble beside/above active speaker's head (no ground shadow)
+      x = castCount === 1
+        ? Math.min(w * 0.76, speakerX + (isPortrait ? w * 0.08 : w * 0.24))
+        : Math.max(w * 0.18, Math.min(w * 0.82, speakerX + speakerFacing * (w * 0.05)));
+      y = Math.max(h * 0.16, floorY - charHeight * 1.12);
+      propScale = scale * (castCount >= 3 ? 0.76 : 0.88);
     } else if (REACTION_PROPS.has(propId)) {
-      // Compact reaction badge tucked neatly beside speaker's temple (never floating randomly in sky!)
-      const side = speakerFacing * (isPortrait ? w * 0.12 : w * 0.085);
-      x = Math.max(w * 0.12, Math.min(w * 0.88, speakerX + side + reactIdx * 28 * speakerFacing));
-      y = Math.max(h * 0.18, floorY - charHeight * 0.88);
+      // Compact reaction badge tucked neatly beside active speaker's temple
+      const side = speakerFacing * (castCount >= 3 ? (isPortrait ? w * 0.085 : w * 0.065) : (isPortrait ? w * 0.12 : w * 0.085));
+      x = Math.max(w * 0.09, Math.min(w * 0.91, speakerX + side + reactIdx * 24 * speakerFacing));
+      y = Math.max(h * 0.16, floorY - charHeight * 0.90);
       bob = Math.sin(sceneTime * 3.4 + idx) * (unit * 0.05);
-      propScale = scale * 0.68;
+      propScale = scale * (castCount >= 3 ? 0.58 : 0.68);
       reactIdx++;
     }
 

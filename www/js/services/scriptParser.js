@@ -4,7 +4,7 @@
 // with strict anti-repeat tracking so no background repeats until all available backgrounds are used once.
 
 import { CAMERA_MOTIONS } from '../data/presets.js';
-import { CHARACTERS } from '../data/characters.js';
+import { CHARACTERS, getCharacter, syncLegacyCastFields, MAX_SCENE_CAST } from '../data/characters.js';
 import { BACKGROUND_CATALOG, resolveBackgroundEntry } from '../data/backgroundsCatalog.js';
 
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
@@ -85,31 +85,67 @@ const THEME_ROTATION = [
   'dramatic',
 ];
 
-const SPEAKER_CHAR_MAP = [
-  { match: /professor|teacher|sir|guru|mentor|प्रोफेसर|शिक्षक/i, id: 'professor' },
-  { match: /student|learner|kid|boy|छात्र|विद्यार्थी/i, id: 'student' },
-  { match: /ceo|boss|manager|founder|बॉस/i, id: 'ceo-boss' },
-  { match: /investor|rich|millionaire|निवेशक/i, id: 'rich-investor' },
-  { match: /office|worker|employee|hr/i, id: 'office-worker' },
-  { match: /support|agent|helpdesk/i, id: 'support-agent' },
-  { match: /shop|seller|owner|दुकानदार/i, id: 'shopkeeper' },
-  { match: /scientist|lab|researcher|वैज्ञानिक/i, id: 'scientist' },
-  { match: /coder|gamer|dev|programmer|hacker/i, id: 'coder-gamer' },
-  { match: /police|cop|officer|पुलिस/i, id: 'police-officer' },
-  { match: /doctor|dr|nurse|डॉक्टर/i, id: 'doctor' },
-  { match: /chef|cook|baker/i, id: 'chef' },
-  { match: /hero|superhero/i, id: 'superhero' },
-  { match: /ninja|shinobi/i, id: 'ninja' },
-  { match: /cyber|neon/i, id: 'neon-cyberpunk' },
-  { match: /villain|shadow|evil/i, id: 'shadow-villain' },
-  { match: /ghost|spirit|भूत/i, id: 'ghost' },
-  { match: /robot|ai|bot|रोबोट/i, id: 'robot' },
-  { match: /grandpa|old man|दादा|नाना/i, id: 'grandpa' },
-  { match: /grandma|old woman|दादी|नानी/i, id: 'grandma' },
-  { match: /athlete|runner|coach/i, id: 'athlete' },
-  { match: /woman|girl|she|female|महिला/i, id: 'woman' },
-  { match: /kid|child|बच्चा/i, id: 'kid' },
+// Smart character rules covering Hindi (Devanagari), Hinglish, and English
+// Ordered specifically so roles/archetypes match accurately before generic fallbacks.
+// Note: avoid JS \b around Devanagari since \b only matches ASCII word boundaries.
+const CHARACTER_TEXT_RULES = [
+  // Requested Hindi / Hinglish / English family & story archetypes
+  { match: /(दादी|बुढ़िया|नानी|बुढिया|dadi|nani|budhiya|grandma|grandmother|old woman)/i, id: 'grandma' },
+  { match: /(दादा|बुजुर्ग|बूढ़ा|बूढा|नाना|dada|nana|bujurg|budha|grandfather|grandpa|old man|elder)/i, id: 'grandpa' },
+  { match: /(विलेन|चोर|शैतान|दुश्मन|बदमाश|villain|thief|chor|shaitan|\bevil\b|\bbad guy\b|\bbad\b)/i, id: 'shadow-villain' },
+  { match: /(लड़के|लड़का|बेटा|बच्चा|लडका|ladke|ladka|beta|bachcha|\bboy\b|\bkid\b|\bchild\b|\bson\b)/i, id: 'kid' },
+  { match: /(भाई|छात्र|विद्यार्थी|bhai|student|learner|bro)/i, id: 'student' },
+  { match: /(लड़की|बहन|लडकी|ladki|behen|bahan|\bgirl\b|\bdaughter\b|\bsister\b)/i, id: 'woman' },
+  { match: /(औरत|माँ|मां|मम्मी|महिला|aurat|\bmaa\b|mummy|mother|\bmom\b|woman|female)/i, id: 'woman' },
+  { match: /(बॉस|मालिक|मैनेजर|\bceo\b|\bboss\b|manager|founder)/i, id: 'ceo-boss' },
+  { match: /(पिता|पापा|आदमी|\bसर\b|pita|papa|aadmi|admi|\bsir\b|office worker|\boffice\b|\bman\b|father|\bdad\b)/i, id: 'office-worker' },
+
+  // Additional 24-character library archetypes
+  { match: /(प्रोफेसर|शिक्षक|गुरु|professor|teacher|guru|mentor)/i, id: 'professor' },
+  { match: /(निवेशक|अमीर|करोड़पति|investor|\brich\b|millionaire)/i, id: 'rich-investor' },
+  { match: /(सपोर्ट|हेल्पडेस्क|support|agent|helpdesk)/i, id: 'support-agent' },
+  { match: /(दुकानदार|व्यापारी|shopkeeper|seller|merchant)/i, id: 'shopkeeper' },
+  { match: /(वैज्ञानिक|scientist|\blab\b|researcher)/i, id: 'scientist' },
+  { match: /(कोडर|गेमर|हैक|coder|gamer|\bdev\b|programmer|hacker)/i, id: 'coder-gamer' },
+  { match: /(पुलिस|इंस्पेक्टर|police|\bcop\b|officer)/i, id: 'police-officer' },
+  { match: /(डॉक्टर|नर्स|doctor|\bdr\b|nurse)/i, id: 'doctor' },
+  { match: /(शेफ|रसोइया|बावर्ची|\bchef\b|\bcook\b|baker)/i, id: 'chef' },
+  { match: /(सुपरहीरो|हीरो|superhero|\bhero\b)/i, id: 'superhero' },
+  { match: /(निंजा|ninja|shinobi)/i, id: 'ninja' },
+  { match: /(साइबर|cyber|neon)/i, id: 'neon-cyberpunk' },
+  { match: /(भूत|आत्मा|चुड़ैल|bhoot|ghost|spirit)/i, id: 'ghost' },
+  { match: /(रोबोट|robot|\bai\b|\bbot\b)/i, id: 'robot' },
+  { match: /(खिलाड़ी|एथलीट|कोच|athlete|runner|coach)/i, id: 'athlete' },
 ];
+
+const GROUP_CUE_RE = /(सब लोग|सभी लोग|सभी|परिवार|सबको|दोस्त|दोस्तों|मिलकर|भीड़|टीम|sab log|sabhi|parivar|dost|yaar|everyone|everybody|family|friends|team|together|group|crowd|crew|gang)/i;
+const DIALOGUE_CUE_RE = /(बोला|बोली|पूछा|कहा|जवाब|सुना|bola|boli|pucha|kaha|bro|friend|boss|mom|dad|said|asked|told|replied)/i;
+
+const SPEAKER_CHAR_MAP = CHARACTER_TEXT_RULES;
+
+/**
+ * Detects ALL distinct characters mentioned in a scene's text (in order of appearance).
+ */
+export function detectCharactersInText(text) {
+  const src = text || '';
+  const hits = [];
+  for (const rule of CHARACTER_TEXT_RULES) {
+    const m = src.match(rule.match);
+    if (m && typeof m.index === 'number') {
+      hits.push({ id: rule.id, index: m.index });
+    }
+  }
+  hits.sort((a, b) => a.index - b.index);
+  const unique = [];
+  for (const h of hits) {
+    if (!unique.includes(h.id)) unique.push(h.id);
+    // If two female words appear (e.g., माँ and लड़की), add support-agent for visual variety
+    else if (h.id === 'woman' && !unique.includes('support-agent') && hits.filter((x) => x.id === 'woman').length >= 2) {
+      unique.push('support-agent');
+    }
+  }
+  return unique.slice(0, 4);
+}
 
 export function isHindiText(text) {
   return DEVANAGARI_RE.test(text || '');
@@ -136,18 +172,23 @@ export function estimateSpeechDuration(text, speed = 1.0) {
 export function detectPose(text, fallbackIndex = 0, prevPose = '') {
   const lower = (text || '').toLowerCase();
   let pose = null;
-  if (/\?/.test(text) || /(why|how|wonder|question|think|wait|seriously|सोच|क्यों|कैसे|क्या|कइसे)/.test(lower)) {
-    pose = 'thinking';
-  } else if (/(angry|stop|hate|worst|bad|fail|kills|problem|stuck|error|disaster|gussa|मुश्किल|गुस्सा|गलत)/.test(lower)) {
+  let explicitEmotion = false;
+
+  if (/(gussa|naraz|chidh|bewakoof|bakwas|jhagda|ladai|chilla|danta|dhoka|pagal|shaitan|angry|mad|furious|stop|hate|worst|bad|fail|kills|problem|stuck|error|disaster|गुस्सा|नाराज़|नाराज|क्रोध|चिल्ला|डाँटा|बेवकूफ|बकवास|झगड़ा|लड़ाई|धोखा|पागल|चिढ़|नफरत|मुश्किल|गलत)/.test(lower)) {
     pose = 'angry';
+    explicitEmotion = true;
+  } else if (/(khush|khushi|hasna|hasi|hansa|mazak|maza|badiya|badhiya|shandar|mast|waah|\bwah\b|kamal|jashn|badhai|pyaar|pyar|happy|glad|joy|awesome|great|love|win|won|laugh|legend|smile|amazing|best|yay|खुश|खुशी|हँस|हंस|मज़ा|मजा|बढ़िया|शानदार|मस्त|वाह|कमाल|जश्न|बधाई|प्यार|मुस्कुरा|कामयाबी|सफल|जीत)/.test(lower)) {
+    pose = 'happy';
+    explicitEmotion = true;
+  } else if (/(shock|wow|whoa|secret|crazy|never|suddenly|freaking|panic|oh my|omg|hairan|chauk|baap re|dhamaka|achanak|dar\b|darr|अरे|हैरान|चौंक|अचानक|डर|धमाका|बाप रे)/.test(lower)) {
+    pose = 'shocked';
+    explicitEmotion = true;
+  } else if (/\?/.test(text) || /(why|how|wonder|question|think|wait|seriously|soch|sawaal|kyun|kyu|kaise|क्या|क्यों|कैसे|कइसे|सोच|सवाल)/.test(lower)) {
+    pose = 'thinking';
   } else if (/(run|sprint|fast|rush|escape|chase|race|bhag|भाग|दौड़)/.test(lower)) {
     pose = 'running';
   } else if (/(walk|journey|step|path|morning|move|travel|cruising|street|chal|कदम|रास्ता|चल|शुरू)/.test(lower)) {
     pose = 'walking';
-  } else if (/(shock|wow|secret|crazy|never|suddenly|freaking|panic|oh my|omg|अरे|हैरान|अचानक)/.test(lower)) {
-    pose = 'shocked';
-  } else if (/(happy|awesome|great|love|win|won|laugh|legend|smile|amazing|best|mast|khush|कामयाबी|सफल|खुश|शानदार|बढ़िया|जश्न)/.test(lower)) {
-    pose = 'happy';
   } else if (/(here|look|chart|graph|growth|result|data|number|percent|rule|list|three|dekho|दिख|देखिए|यहाँ|तरीका)/.test(lower)) {
     pose = 'pointing';
   } else if (/!/.test(text)) {
@@ -156,8 +197,8 @@ export function detectPose(text, fallbackIndex = 0, prevPose = '') {
     pose = POSE_CYCLE[fallbackIndex % POSE_CYCLE.length];
   }
 
-  // Avoid repeating identical pose on consecutive scenes
-  if (pose === prevPose) {
+  // Only avoid repeating neutral/cycled poses — NEVER override an explicit gussa/happy/shocked emotion!
+  if (!explicitEmotion && pose === prevPose) {
     const idx = POSE_CYCLE.indexOf(pose);
     pose = POSE_CYCLE[(idx + 1) % POSE_CYCLE.length];
   }
@@ -166,19 +207,25 @@ export function detectPose(text, fallbackIndex = 0, prevPose = '') {
 
 export function detectExpression(text, pose, fallbackIndex = 0) {
   const lower = (text || '').toLowerCase();
-  if (/(laugh|haha|lol|funny|hilarious|best|legend|smile|awesome|khush|खुश|हंस|हँस|मुस्कुरा)/.test(lower)) {
+  const hasAngry = /(gussa|naraz|chidh|bewakoof|bakwas|jhagda|ladai|chilla|danta|dhoka|pagal|shaitan|angry|mad|furious|hate|stop|worst|disaster|गुस्सा|नाराज़|नाराज|क्रोध|चिल्ला|डाँटा|बेवकूफ|बकवास|झगड़ा|लड़ाई|धोखा|पागल|चिढ़|नफरत)/.test(lower);
+  const hasHappy = /(khush|khushi|hasna|hasi|hansa|mazak|maza|badiya|badhiya|shandar|mast|waah|\bwah\b|kamal|jashn|badhai|pyaar|pyar|happy|glad|joy|laugh|haha|lol|funny|hilarious|best|legend|smile|awesome|great|yay|खुश|खुशी|हँस|हंस|मज़ा|मजा|बढ़िया|शानदार|मस्त|वाह|कमाल|जश्न|बधाई|प्यार|मुस्कुरा)/.test(lower);
+
+  if (hasAngry) {
+    return /(chilla|shout|yell|scream|चिल्ला|!)/.test(lower) ? 'shouting' : 'angry';
+  }
+  if (hasHappy) {
     return 'laughing';
   }
-  if (/(shout|yell|freaking|scream|omg|what!|\?!|!\s*$)/.test(lower)) {
-    return /(mad|angry|disaster|hate|stop)/.test(lower) ? 'shouting' : 'shocked';
+  if (/(shout|yell|freaking|scream|omg|what!|\?!|hairan|chauk|baap re|हैरान|चौंक|बाप रे)/.test(lower)) {
+    return 'shocked';
   }
-  if (/(relax|deal|easy|legend|smirk|secret|obviously|cool|boss|chill)/.test(lower)) {
+  if (/(relax|deal|easy|legend|smirk|secret|obviously|cool|boss|chill|chalak|smart|चालाक)/.test(lower)) {
     return 'smug';
   }
-  if (pose === 'thinking' || /\?/.test(text)) return 'thinking';
   if (pose === 'angry') return 'angry';
-  if (pose === 'shocked') return 'shocked';
   if (pose === 'happy') return 'laughing';
+  if (pose === 'shocked') return 'shocked';
+  if (pose === 'thinking' || /\?/.test(text)) return 'thinking';
   if (pose === 'pointing') return fallbackIndex % 2 === 0 ? 'smug' : 'neutral';
   return EXPR_CYCLE[fallbackIndex % 3];
 }
@@ -418,16 +465,42 @@ export function parseScriptToScenes(scriptText, options = {}) {
     }
   }
 
-  const castList = [...speakerRegistry.values()];
-  const pairLeft = castList[0]?.id || defaultCharLeft || 'student';
-  const pairRight = castList[1]?.id || defaultCharRight || 'professor';
+  // Helper to compute a natural reaction pose & expression for listening characters
+  function getListenerReaction(speakerPose, speakerExpr, listenerIdx) {
+    if (speakerPose === 'angry' || speakerExpr === 'angry' || speakerExpr === 'shouting') {
+      return listenerIdx % 2 === 0
+        ? { pose: 'shocked', expression: 'shocked' }
+        : { pose: 'thinking', expression: 'thinking' };
+    }
+    if (speakerPose === 'happy' || speakerExpr === 'laughing') {
+      return listenerIdx % 2 === 0
+        ? { pose: 'happy', expression: 'laughing' }
+        : { pose: 'pointing', expression: 'smug' };
+    }
+    if (speakerPose === 'shocked' || speakerExpr === 'shocked') {
+      return { pose: 'shocked', expression: 'shocked' };
+    }
+    return listenerIdx % 2 === 0
+      ? { pose: 'thinking', expression: 'neutral' }
+      : { pose: 'explaining', expression: 'thinking' };
+  }
 
   let prevPose = '';
   let prevBg = '';
-  let prevLeft = '';
-  let prevRight = '';
+  let prevCastSig = '';
   const usedBackgroundIds = new Set();
   const usedEnvIds = new Set();
+  const recentCharIds = [];
+  const allDialogueSpeakers = [...speakerRegistry.values()].map((s) => s.id);
+
+  function pickFreshChar(excludeList = [], seed = 0) {
+    // Prefer characters not in current scene AND not used recently
+    let candidates = ALL_CAST_POOL.filter((id) => !excludeList.includes(id) && !recentCharIds.includes(id));
+    if (candidates.length === 0) {
+      candidates = ALL_CAST_POOL.filter((id) => !excludeList.includes(id));
+    }
+    return candidates[seed % candidates.length] || ALL_CAST_POOL[seed % ALL_CAST_POOL.length];
+  }
 
   return rawScenes.map((item, index) => {
     const pose = detectPose(item.text, index, prevPose);
@@ -437,42 +510,108 @@ export function parseScriptToScenes(scriptText, options = {}) {
     const cameraMotion = motionCycle[index % motionCycle.length];
     const sceneBg = detectBackground(item.text, index, prevBg, usedBackgroundIds, usedEnvIds);
 
-    let activeSlot = 'left';
-    let dualMode = false;
-    let [charLeft, charRight] = pickDistinctCastPair(index, prevLeft, prevRight);
-    let poseRight = index % 2 === 0 ? 'thinking' : 'happy';
+    const detectedInText = detectCharactersInText(item.text);
+    const hasGroupCue = GROUP_CUE_RE.test(item.text);
+    const hasDialogueCue = DIALOGUE_CUE_RE.test(item.text);
 
-    if (isDialogue && castList.length >= 2) {
-      dualMode = true;
-      charLeft = pairLeft;
-      charRight = pairRight;
-      const info = speakerRegistry.get(item.speaker);
-      activeSlot = info ? info.slot : index % 2 === 0 ? 'left' : 'right';
-      poseRight = activeSlot === 'right' ? pose : index % 2 === 0 ? 'thinking' : 'pointing';
-    } else if (item.speaker && speakerRegistry.has(item.speaker)) {
-      charLeft = speakerRegistry.get(item.speaker).id;
+    let castIds = [];
+    let activeCastIndex = 0;
+
+    if (item.speaker && speakerRegistry.has(item.speaker)) {
+      const spInfo = speakerRegistry.get(item.speaker);
+      const spId = spInfo.id;
+      // Include up to 4 dialogue speakers naturally — NO 2-character lock!
+      castIds = [spId];
+      // Add other distinct speakers mentioned in the text first
+      for (const dId of detectedInText) {
+        if (!castIds.includes(dId) && castIds.length < MAX_SCENE_CAST) castIds.push(dId);
+      }
+      // Include other registered speakers (up to 4 total for group dialogue)
+      for (const regId of allDialogueSpeakers) {
+        if (!castIds.includes(regId) && castIds.length < Math.min(MAX_SCENE_CAST, Math.max(2, allDialogueSpeakers.length))) {
+          castIds.push(regId);
+        }
+      }
+      if (hasGroupCue && castIds.length < 3) {
+        while (castIds.length < 3) castIds.push(pickFreshChar(castIds, index + castIds.length * 3));
+      }
+      // Alternate who stands Left vs Right naturally so dialogue faces each other
+      const spRegOrder = allDialogueSpeakers.indexOf(spId);
+      if (castIds.length >= 2 && spRegOrder > 0) {
+        // Place speaker 0 on left, speaker 1 on right, etc. consistently
+        const ordered = [];
+        for (const rId of allDialogueSpeakers) {
+          if (castIds.includes(rId) && !ordered.includes(rId)) ordered.push(rId);
+        }
+        for (const cId of castIds) {
+          if (!ordered.includes(cId)) ordered.push(cId);
+        }
+        castIds = ordered.slice(0, MAX_SCENE_CAST);
+      }
+      activeCastIndex = Math.max(0, castIds.indexOf(spId));
+    } else if (detectedInText.length > 0) {
+      // Non-dialogue scene WITH explicit Hindi/Hinglish/English character words!
+      castIds = [...detectedInText];
+      if (hasGroupCue && castIds.length < 3) {
+        const targetGroup = index % 2 === 0 ? 3 : 4;
+        while (castIds.length < targetGroup) {
+          castIds.push(pickFreshChar(castIds, index + castIds.length * 5));
+        }
+      } else if (hasDialogueCue && castIds.length === 1) {
+        castIds.push(pickFreshChar(castIds, index * 3 + 2));
+      }
+      activeCastIndex = 0;
     } else {
-      dualMode = shouldAutoPairDual(item.text, index);
-      if (dualMode) activeSlot = index % 2 === 0 ? 'left' : 'right';
+      // No explicit character words: rotate cast size (1, 2, 3, or 4 on group cues) & never repeat prev pair!
+      let targetSize = hasGroupCue ? (index % 2 === 0 ? 4 : 3) : (index % 4 === 3 ? 3 : index % 2 === 1 ? 2 : 1);
+      if (targetSize === 1 && hasDialogueCue) targetSize = 2;
+      castIds = [];
+      for (let slot = 0; slot < targetSize; slot++) {
+        castIds.push(pickFreshChar(castIds, index * 3 + slot * 4));
+      }
+      // If cast matches previous scene's exact signature, rotate slot 0
+      const sig = castIds.join('|');
+      if (sig === prevCastSig) {
+        castIds[0] = pickFreshChar(castIds, index + 11);
+      }
+      activeCastIndex = targetSize >= 2 ? index % targetSize : 0;
     }
 
+    // Build full cast member objects with reactive listener poses & expressions
+    const cast = castIds.slice(0, MAX_SCENE_CAST).map((charId, slotIdx) => {
+      const isActive = slotIdx === activeCastIndex;
+      const reaction = getListenerReaction(pose, expression, slotIdx);
+      const speakerObj = [...speakerRegistry.values()].find((s) => s.id === charId);
+      return {
+        charId,
+        pose: isActive ? pose : reaction.pose,
+        expression: isActive ? expression : reaction.expression,
+        ...(speakerObj?.name ? { name: speakerObj.name } : {}),
+      };
+    });
+
+    // Track recent chars so scenes stay diverse across the whole video
+    for (const id of castIds) {
+      if (!recentCharIds.includes(id)) recentCharIds.push(id);
+    }
+    while (recentCharIds.length > Math.max(8, ALL_CAST_POOL.length - 6)) {
+      recentCharIds.shift();
+    }
+
+    const activeMember = cast[activeCastIndex] || cast[0];
     prevPose = pose;
     prevBg = sceneBg;
-    prevLeft = charLeft;
-    prevRight = charRight;
+    prevCastSig = castIds.join('|');
 
-    return {
+    const scene = {
       id: `scene_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 5)}`,
       text: item.text,
-      speaker: item.speaker || '',
+      speaker: item.speaker || (cast.length >= 2 ? (activeMember.name || getCharacter(activeMember.charId).name) : ''),
       duration,
       pose,
-      poseRight,
       expression,
-      charLeft,
-      charRight,
-      dualMode,
-      activeSlot,
+      cast,
+      activeCastIndex,
       background: sceneBg,
       cameraMotion,
       props,
@@ -480,6 +619,7 @@ export function parseScriptToScenes(scriptText, options = {}) {
       lang: isHindiText(item.text) ? 'hi-IN' : 'en-US',
       audioSynced: false,
     };
+    return syncLegacyCastFields(scene);
   });
 }
 
@@ -490,8 +630,8 @@ function shufflePick(arr, exclude = null) {
 
 /**
  * One-Tap Auto-Randomize Video: shuffles across ALL 210 backgrounds (21 distinct envs × 10 themes),
- * 24 characters, poses, expressions, camera motions, and grounded props.
- * Strictly tracks usedBackgroundIds & usedEnvIds so no background repeats until all available ones are used once.
+ * flexible 1-4 character casts (including group scenes) from all 24 characters, poses, expressions,
+ * camera motions, and grounded props — with strict non-repeating backgrounds & casts.
  */
 export function autoRandomizeScenes(scenes = []) {
   const motionPool = CAMERA_MOTIONS.filter((m) => m.id !== 'auto' && m.id !== 'static').map((m) => m.id);
@@ -499,7 +639,7 @@ export function autoRandomizeScenes(scenes = []) {
   const usedEnvIds = new Set();
   let prevBg = '';
   let prevPose = '';
-  let prevLeft = '';
+  let prevCastSig = '';
 
   return scenes.map((sc) => {
     if (usedBackgroundIds.size >= BACKGROUND_CATALOG.length) usedBackgroundIds.clear();
@@ -519,34 +659,50 @@ export function autoRandomizeScenes(scenes = []) {
     usedBackgroundIds.add(background);
     usedEnvIds.add(pickedBg.envId);
 
-    const charLeft = shufflePick(ALL_CAST_POOL, prevLeft);
-    const charRight = shufflePick(ALL_CAST_POOL, charLeft);
-    const dualMode = sc.dualMode ? true : Math.random() > 0.4;
-    const pose = shufflePick(POSE_CYCLE, prevPose);
-    const poseRight = shufflePick(POSE_CYCLE, pose);
-    const expression = shufflePick(EXPR_CYCLE);
+    // Flexible 1 to 4 character cast (mix of solo, duo, trio, and 4-char group scenes!)
+    const sizePool = [1, 2, 2, 3, 4];
+    const castSize = sizePool[Math.floor(Math.random() * sizePool.length)];
+    const castIds = [];
+    let guard = 0;
+    while (castIds.length < castSize && guard < 30) {
+      const pick = shufflePick(ALL_CAST_POOL);
+      if (!castIds.includes(pick)) castIds.push(pick);
+      guard++;
+    }
+    if (castIds.join('|') === prevCastSig) {
+      castIds[0] = shufflePick(ALL_CAST_POOL, castIds[0]);
+    }
+
+    const pose = detectPose(sc.text || '', Math.floor(Math.random() * 8), prevPose);
+    const expression = detectExpression(sc.text || '', pose, Math.floor(Math.random() * 6));
+    const activeCastIndex = Math.floor(Math.random() * castIds.length);
+    const cast = castIds.map((charId, idx) => ({
+      charId,
+      pose: idx === activeCastIndex ? pose : shufflePick(POSE_CYCLE, pose),
+      expression: idx === activeCastIndex ? expression : shufflePick(EXPR_CYCLE),
+    }));
+
     const p1 = shufflePick(STORY_PROPS_POOL);
-    const p2 = Math.random() > 0.3 ? shufflePick(STORY_PROPS_POOL, p1) : null;
+    const p2 = Math.random() > 0.35 ? shufflePick(STORY_PROPS_POOL, p1) : null;
     const props = p2 ? [p1, p2] : [p1];
 
     prevBg = background;
     prevPose = pose;
-    prevLeft = charLeft;
+    prevCastSig = castIds.join('|');
 
-    return {
+    const updated = {
       ...sc,
       background,
-      charLeft,
-      charRight,
-      dualMode,
-      activeSlot: dualMode ? (Math.random() > 0.5 ? 'left' : 'right') : 'left',
+      cast,
+      activeCastIndex,
+      speaker: cast.length >= 2 ? getCharacter(cast[activeCastIndex].charId).name : '',
       pose,
-      poseRight,
       expression,
       cameraMotion: shufflePick(motionPool),
       props,
       bubbleText: props.includes('speech-bubble') ? createBubbleText(sc.text) : '',
     };
+    return syncLegacyCastFields(updated);
   });
 }
 

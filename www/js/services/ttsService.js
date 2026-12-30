@@ -28,6 +28,67 @@ export function getSampleTextForLang(lang = 'en-US') {
   return 'Welcome to StickStudio Pro! Your voiceover sounds crisp and ready.';
 }
 
+// Distinct voice profiles so every character sounds unique ("alg alg aawaj")
+// even when only 1–2 Hindi/English system voices exist on a phone.
+export const CHARACTER_VOICE_PROFILES = {
+  'classic-man':    { label: 'Clear Male',   pitch: 0.96, rate: 1.00, gender: 'male' },
+  'woman':          { label: 'Warm Female',  pitch: 1.24, rate: 1.02, gender: 'female' },
+  'kid':            { label: 'Bright Kid',   pitch: 1.42, rate: 1.08, gender: 'female' },
+  'grandpa':        { label: 'Elder Deep',   pitch: 0.76, rate: 0.86, gender: 'male' },
+  'grandma':        { label: 'Gentle Elder', pitch: 1.12, rate: 0.87, gender: 'female' },
+  'athlete':        { label: 'Energetic',    pitch: 0.98, rate: 1.10, gender: 'male' },
+  'ceo-boss':       { label: 'Bold Boss',    pitch: 0.82, rate: 0.95, gender: 'male' },
+  'office-worker':  { label: 'Calm Man',     pitch: 0.90, rate: 0.98, gender: 'male' },
+  'rich-investor':  { label: 'Smooth Rich',  pitch: 0.84, rate: 0.92, gender: 'male' },
+  'support-agent':  { label: 'Crisp Female', pitch: 1.30, rate: 1.04, gender: 'female' },
+  'shopkeeper':     { label: 'Lively Uncle', pitch: 1.02, rate: 1.05, gender: 'male' },
+  'professor':      { label: 'Wise Tutor',   pitch: 0.88, rate: 0.93, gender: 'male' },
+  'student':        { label: 'Young Boy',    pitch: 1.22, rate: 1.06, gender: 'male' },
+  'scientist':      { label: 'Sharp Geek',   pitch: 1.08, rate: 1.05, gender: 'male' },
+  'coder-gamer':    { label: 'Fast Gamer',   pitch: 1.14, rate: 1.10, gender: 'male' },
+  'police-officer': { label: 'Command',      pitch: 0.80, rate: 0.96, gender: 'male' },
+  'doctor':         { label: 'Reassuring',   pitch: 1.04, rate: 0.94, gender: 'female' },
+  'chef':           { label: 'Cheerful',     pitch: 1.06, rate: 1.03, gender: 'male' },
+  'superhero':      { label: 'Heroic Deep',  pitch: 0.78, rate: 1.00, gender: 'male' },
+  'ninja':          { label: 'Stealth Low',  pitch: 0.86, rate: 0.96, gender: 'male' },
+  'neon-cyberpunk': { label: 'Cyber Edge',   pitch: 1.18, rate: 1.08, gender: 'female' },
+  'shadow-villain': { label: 'Dark Villain', pitch: 0.68, rate: 0.89, gender: 'male' },
+  'ghost':          { label: 'Eerie Soft',   pitch: 1.32, rate: 0.84, gender: 'female' },
+  'robot':          { label: 'Robo Crisp',   pitch: 0.95, rate: 0.98, gender: 'neutral' },
+};
+
+export function getCharacterVoiceProfile(charId, slotIndex = 0, expression = 'neutral') {
+  const base = CHARACTER_VOICE_PROFILES[charId] || { label: 'Standard', pitch: 1.0, rate: 1.0, gender: 'neutral' };
+  let pitch = base.pitch;
+  let rate = base.rate;
+
+  // Ensure subtle separation if two identical roles talk back and forth
+  if (slotIndex % 2 === 1 && !CHARACTER_VOICE_PROFILES[charId]) {
+    pitch += 0.14;
+  }
+
+  // Emotion voice modulation (gussa = punchy/faster, happy = lively, shocked = quicker)
+  if (expression === 'angry' || expression === 'shouting') {
+    rate *= 1.07;
+    pitch = base.pitch < 0.85 ? pitch * 0.95 : pitch * 1.06;
+  } else if (expression === 'laughing' || expression === 'happy') {
+    rate *= 1.05;
+    pitch *= 1.06;
+  } else if (expression === 'shocked') {
+    rate *= 1.08;
+    pitch *= 1.10;
+  } else if (expression === 'thinking') {
+    rate *= 0.94;
+  }
+
+  return {
+    label: base.label,
+    gender: base.gender,
+    pitch: Math.round(Math.max(0.62, Math.min(1.65, pitch)) * 100) / 100,
+    rate: Math.round(Math.max(0.75, Math.min(1.38, rate)) * 100) / 100,
+  };
+}
+
 class TtsService {
   constructor() {
     this.voices = [];
@@ -253,12 +314,47 @@ class TtsService {
     } catch {}
   }
 
-  pickVoice(lang, voiceName) {
+  pickVoice(lang, voiceName, genderHint = '', slotIndex = 0) {
     const all = this.voices || [];
     if (voiceName) {
       const exact = all.find((v) => v.name === voiceName);
       if (exact) return exact;
     }
+    const norm = (s) => String(s || '').toLowerCase().replace('_', '-');
+    const isFemaleVoice = (v) => /(female|woman|girl|swara|heera|kalpana|lekha|veena|aditi|neerja|zira|samantha|victoria|karen|tessa|aria|jenny|hi-in-x-hia|hi-in-x-hie)/i.test(norm(v.name));
+    const isMaleVoice = (v) => /(male|man|rishi|prabhat|madhur|david|mark|alex|daniel|fred|guy|hi-in-x-hid|hi-in-x-hic)/i.test(norm(v.name));
+
+    // Build candidate language pool first
+    let langPool = [];
+    if (this.isIndicLang(lang)) {
+      const isBho = String(lang).toLowerCase().startsWith('bho');
+      langPool = all.filter((v) => {
+        const vl = norm(v.lang);
+        const vn = norm(v.name);
+        return (isBho && (vl.startsWith('bho') || vn.includes('bhojpuri'))) ||
+               vl === 'hi-in' || vl.startsWith('hi-') || vl === 'hi' ||
+               /\bhi\b/.test(vl) || vn.includes('hindi') || vn.includes('हिन्दी') || vn.includes('हिंदी');
+      });
+    } else {
+      const prefix = String(lang || 'en').toLowerCase().split('-')[0];
+      langPool = all.filter((v) => norm(v.lang).startsWith(prefix));
+    }
+
+    if (langPool.length > 0) {
+      if (genderHint === 'female') {
+        const fem = langPool.find(isFemaleVoice);
+        if (fem) return fem;
+      } else if (genderHint === 'male') {
+        const mal = langPool.find(isMaleVoice);
+        if (mal) return mal;
+      }
+      // If multiple voices exist for this language, alternate by slotIndex so speakers sound distinct
+      if (langPool.length >= 2) {
+        return langPool[slotIndex % langPool.length];
+      }
+      return langPool[0];
+    }
+
     if (this.isIndicLang(lang)) {
       const indic = this.findBestIndicVoice(all, lang);
       if (indic) return indic;
@@ -266,10 +362,10 @@ class TtsService {
     const candidates = this.getLangCandidates(lang);
     for (const cand of candidates) {
       const cl = cand.toLowerCase();
-      const exact = all.find((v) => (v.lang || '').toLowerCase().replace('_', '-') === cl);
+      const exact = all.find((v) => norm(v.lang) === cl);
       if (exact) return exact;
       const prefix = cl.split('-')[0];
-      const byPrefix = all.find((v) => (v.lang || '').toLowerCase().startsWith(prefix));
+      const byPrefix = all.find((v) => norm(v.lang).startsWith(prefix));
       if (byPrefix) return byPrefix;
     }
     return all[0] || null;
@@ -310,7 +406,8 @@ class TtsService {
 
   /**
    * Speaks text via Cloud API (if configured), @capacitor-community/text-to-speech on Android APK,
-   * or Web Speech API fallback in browsers. Returns actual duration & active provider/language.
+   * or Web Speech API fallback in browsers. Applies per-character pitch/rate/voice profile so
+   * multiple characters talking together each have their own distinct voice ("alg alg aawaj").
    */
   async speak(text, options = {}) {
     this.stop();
@@ -319,8 +416,18 @@ class TtsService {
 
     const settings = getSettings();
     const requestedLang = options.lang || (isHindiText(clean) ? 'hi-IN' : 'en-US');
-    const speed = this.getEffectiveRate(options.speed, requestedLang);
-    const pitch = Math.max(0.7, Math.min(1.4, Number(options.pitch) || 1.0));
+    const charProfile = options.charId
+      ? getCharacterVoiceProfile(options.charId, options.slotIndex || 0, options.expression || 'neutral')
+      : null;
+
+    const baseSpeed = this.getEffectiveRate(options.speed, requestedLang);
+    const speed = charProfile
+      ? Math.round(Math.max(0.75, Math.min(1.4, baseSpeed * charProfile.rate)) * 100) / 100
+      : baseSpeed;
+    const basePitch = Math.max(0.7, Math.min(1.4, Number(options.pitch) || 1.0));
+    const pitch = charProfile
+      ? Math.round(Math.max(0.62, Math.min(1.65, basePitch * charProfile.pitch)) * 100) / 100
+      : basePitch;
     const voiceName = options.voiceName || '';
 
     // 1. Optional ElevenLabs API if configured
@@ -352,15 +459,17 @@ class TtsService {
     if (nativeTts && (this.isNativePlatform() || !('speechSynthesis' in window))) {
       await this.ensureNativeVoicesLoaded(nativeTts);
 
-      // Explicitly pick a genuine Hindi/Bhojpuri native voice when speaking Indic text
-      const matchedIndicVoice = this.isIndicLang(requestedLang)
-        ? this.findBestIndicVoice(this.voices, requestedLang)
-        : null;
+      // Explicitly pick a genuine Hindi/Bhojpuri native voice (preferring character gender/slot match)
+      const matchedVoice = charProfile
+        ? this.pickVoice(requestedLang, voiceName, charProfile.gender, options.slotIndex || 0)
+        : this.isIndicLang(requestedLang)
+          ? this.findBestIndicVoice(this.voices, requestedLang)
+          : null;
 
       const resolved = await this.resolveNativeLang(nativeTts, requestedLang);
-      const tryLangs = matchedIndicVoice?.lang
+      const tryLangs = matchedVoice?.lang
         ? [
-            String(matchedIndicVoice.lang).replace('_', '-'),
+            String(matchedVoice.lang).replace('_', '-'),
             resolved.lang,
             ...this.getLangCandidates(requestedLang),
           ].filter((v, i, arr) => arr.indexOf(v) === i)
@@ -385,14 +494,14 @@ class TtsService {
             queueStrategy: 0, // Flush
           };
 
-          // Explicit user voice selection takes priority, else auto-bind genuine Hindi/Bhojpuri voice index
+          // Explicit user voice selection takes priority, else auto-bind matched character voice index
           if (voiceName) {
             const matchIdx = this.voices.findIndex((v) => v.name === voiceName);
             if (matchIdx >= 0 && Number.isInteger(this.voices[matchIdx].voiceIndex)) {
               speakOpts.voice = this.voices[matchIdx].voiceIndex;
             }
-          } else if (matchedIndicVoice && Number.isInteger(matchedIndicVoice.voiceIndex)) {
-            speakOpts.voice = matchedIndicVoice.voiceIndex;
+          } else if (matchedVoice && Number.isInteger(matchedVoice.voiceIndex)) {
+            speakOpts.voice = matchedVoice.voiceIndex;
           }
 
           await nativeTts.speak(speakOpts);
@@ -406,8 +515,10 @@ class TtsService {
             duration,
             provider: 'capacitor-tts',
             lang: langCode,
-            voiceName: matchedIndicVoice?.name || voiceName || '',
+            voiceName: matchedVoice?.name || voiceName || '',
+            voiceProfile: charProfile?.label || '',
             rate: speed,
+            pitch,
             fallbackUsed: langCode.toLowerCase() !== String(requestedLang).toLowerCase(),
           };
         } catch (err) {
@@ -421,7 +532,12 @@ class TtsService {
     if ('speechSynthesis' in window) {
       return new Promise((resolve) => {
         const utter = new SpeechSynthesisUtterance(clean);
-        const voice = this.pickVoice(requestedLang, voiceName);
+        const voice = this.pickVoice(
+          requestedLang,
+          voiceName,
+          charProfile?.gender || '',
+          options.slotIndex || 0
+        );
         if (voice) {
           utter.voice = voice;
           utter.lang = voice.lang;
@@ -445,7 +561,9 @@ class TtsService {
             provider: 'webspeech',
             lang: usedLang,
             voiceName: voice?.name || '',
+            voiceProfile: charProfile?.label || '',
             rate: speed,
+            pitch,
             fallbackUsed: usedLang.toLowerCase() !== String(requestedLang).toLowerCase(),
           });
         };

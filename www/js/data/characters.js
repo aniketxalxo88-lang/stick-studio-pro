@@ -406,3 +406,122 @@ export const CHARACTER_MAP = new Map(CHARACTERS.map((c) => [c.id, c]));
 export function getCharacter(id) {
   return CHARACTER_MAP.get(id) || CHARACTERS[0];
 }
+
+export const MAX_SCENE_CAST = 4;
+
+export function getSlotLabels(count) {
+  if (count <= 1) return ['Lead'];
+  if (count === 2) return ['Left', 'Right'];
+  if (count === 3) return ['Left', 'Center', 'Right'];
+  return ['Left', 'Mid-Left', 'Mid-Right', 'Right'];
+}
+
+/**
+ * Computes non-overlapping horizontal positions, facing direction, and scale
+ * for 1 to 4 characters in either 16:9 landscape or 9:16 portrait frames.
+ */
+export function getSlotLayout(count, w, h, hasRightProp = false) {
+  const n = Math.max(1, Math.min(MAX_SCENE_CAST, count || 1));
+  const isPortrait = h > w;
+  const labels = getSlotLabels(n);
+
+  let fracs;
+  let facings;
+  let scale;
+
+  if (n === 1) {
+    fracs = [!isPortrait && hasRightProp ? 0.38 : 0.5];
+    facings = [1];
+    scale = 1.0;
+  } else if (n === 2) {
+    fracs = isPortrait ? [0.28, 0.72] : [0.30, 0.70];
+    facings = [1, -1];
+    scale = isPortrait ? 0.94 : 0.96;
+  } else if (n === 3) {
+    fracs = isPortrait ? [0.19, 0.50, 0.81] : [0.21, 0.50, 0.79];
+    facings = [1, 1, -1];
+    scale = isPortrait ? 0.82 : 0.86;
+  } else {
+    fracs = isPortrait ? [0.14, 0.38, 0.62, 0.86] : [0.15, 0.38, 0.62, 0.85];
+    facings = [1, 1, -1, -1];
+    scale = isPortrait ? 0.69 : 0.78;
+  }
+
+  return {
+    count: n,
+    scale,
+    slots: fracs.map((f, i) => ({
+      index: i,
+      label: labels[i],
+      x: w * f,
+      xFrac: f,
+      facing: facings[i],
+    })),
+  };
+}
+
+/**
+ * Returns a normalized 1..4 character cast array for any scene,
+ * transparently supporting legacy charLeft / charRight / dualMode scenes.
+ */
+export function getSceneCast(scene) {
+  if (!scene) {
+    return [{ charId: 'classic-man', pose: 'explaining', expression: 'auto' }];
+  }
+  if (Array.isArray(scene.cast) && scene.cast.length > 0) {
+    return scene.cast.slice(0, MAX_SCENE_CAST).map((m, idx) => ({
+      charId: CHARACTER_MAP.has(m?.charId) ? m.charId : 'classic-man',
+      pose: m?.pose || (idx === 0 ? scene.pose || 'explaining' : 'thinking'),
+      expression: m?.expression || 'auto',
+      ...(m?.name ? { name: m.name } : {}),
+    }));
+  }
+  const cast = [
+    {
+      charId: CHARACTER_MAP.has(scene.charLeft) ? scene.charLeft : 'classic-man',
+      pose: scene.pose || 'explaining',
+      expression: scene.expression || 'auto',
+    },
+  ];
+  if (scene.dualMode) {
+    cast.push({
+      charId: CHARACTER_MAP.has(scene.charRight) ? scene.charRight : 'professor',
+      pose: scene.poseRight || 'thinking',
+      expression: 'auto',
+    });
+  }
+  return cast;
+}
+
+export function getActiveCastIndex(scene, castLength = 1) {
+  const maxIdx = Math.max(0, castLength - 1);
+  if (!scene) return 0;
+  if (typeof scene.activeCastIndex === 'number' && Number.isFinite(scene.activeCastIndex)) {
+    return Math.max(0, Math.min(maxIdx, Math.floor(scene.activeCastIndex)));
+  }
+  if (scene.activeSlot === 'right' && maxIdx >= 1) return 1;
+  return 0;
+}
+
+/**
+ * Keeps legacy charLeft/charRight/dualMode/activeSlot synced with scene.cast (1..4).
+ */
+export function syncLegacyCastFields(scene) {
+  if (!scene) return scene;
+  const cast = getSceneCast(scene);
+  const activeIdx = getActiveCastIndex(scene, cast.length);
+  scene.cast = cast;
+  scene.activeCastIndex = activeIdx;
+  scene.charLeft = cast[0].charId;
+  scene.charRight = cast[1]?.charId || cast[0].charId;
+  scene.dualMode = cast.length >= 2;
+  scene.activeSlot = activeIdx === 1 ? 'right' : 'left';
+  if (cast[activeIdx]) {
+    scene.pose = cast[activeIdx].pose || scene.pose || 'explaining';
+    scene.poseRight = cast[1]?.pose || scene.poseRight || 'thinking';
+    if (!scene.speaker && cast.length >= 2) {
+      scene.speaker = cast[activeIdx].name || getCharacter(cast[activeIdx].charId).name;
+    }
+  }
+  return scene;
+}
